@@ -159,7 +159,9 @@ export function CustomizePage({ preview }: { preview: boolean }) {
           <div className="row sb" style={{ marginTop: 12 }}><span>Area fill</span><Switch label="Area fill" checked={p.chartFill} onChange={v => set({ chartFill: v })}/></div></div>
         <div className="cust-card"><h3>Money and privacy</h3>
           <Field label="Fiat currency"><select value={p.currency} onChange={e => set({ currency: e.target.value as 'USD' | 'EUR' | 'GBP' })}><option value="USD">US dollar</option><option value="EUR">Euro</option><option value="GBP">Pound sterling</option></select></Field>
-          <div className="row sb"><span>Hide balances</span><Switch label="Hide balances" checked={p.hideBalance} onChange={v => set({ hideBalance: v })}/></div></div>
+          <div className="row sb"><span>Hide balances</span><Switch label="Hide balances" checked={p.hideBalance} onChange={v => set({ hideBalance: v })}/></div>
+          <div className="row sb" style={{ marginTop: 8 }}><span>Show full receipt after sending</span><Switch label="Show full transaction receipt" checked={p.txDetails} onChange={v => set({ txDetails: v })}/></div>
+          <small className="muted">TXID, explorer link, destination tag or comment, fee and confirmations.</small></div>
         <div className="cust-card"><h3>Motion</h3><Segmented label="Motion" value={p.motion} onChange={v => set({ motion: v })} options={[{ v: 'full', l: 'Full' }, { v: 'reduced', l: 'Reduced' }]}/><small className="muted">Reduced also follows your system setting.</small></div>
         <div className="cust-card"><h3>Sidebar</h3>
           <Segmented label="Sidebar" value={p.sidebar} onChange={v => set({ sidebar: v })} options={[{ v: 'hidden', l: 'Auto-hide' }, { v: 'rail', l: 'Icons' }, { v: 'expanded', l: 'Full' }]}/>

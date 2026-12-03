@@ -129,7 +129,7 @@ export function AddressBookPage({ preview, onSend }: { preview: boolean; onSend:
 }
 
 // ------------------------------------------------------------------ backup
-const PREF_KEYS: (keyof Prefs)[] = ['theme', 'accent', 'blur', 'glass', 'radius', 'density', 'fontScale', 'motion', 'clasp', 'charm', 'folds', 'sidebar', 'navOrder', 'navHidden', 'layout', 'hideBalance', 'currency', 'chartStyle', 'chartFill', 'range', 'bgDim', 'bgBlur']
+const PREF_KEYS: (keyof Prefs)[] = ['theme', 'accent', 'blur', 'glass', 'radius', 'density', 'fontScale', 'motion', 'clasp', 'charm', 'folds', 'sidebar', 'navOrder', 'navHidden', 'layout', 'hideBalance', 'currency', 'chartStyle', 'chartFill', 'range', 'bgDim', 'bgBlur', 'txDetails']
 export function BackupCard({ setAccts }: { setAccts: (a: Acct[]) => void }) {
   const { p, set } = usePrefs(); const [pw, setPw] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('')
   const run = async (fn: () => Promise<string>) => { setErr(''); setMsg(''); try { setMsg(await fn()) } catch (e) { setErr((e as Error).message) } }

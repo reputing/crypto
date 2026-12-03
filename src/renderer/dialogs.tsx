@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { ExternalLink } from 'lucide-react'
 import type { AssetView, Env, SendReview } from '../shared/types'
@@ -7,7 +7,8 @@ import { parseUnits } from '../core/amounts'
 import { wrongNetworkMessage } from '../core/address'
 import { Dialog } from './components/Dialog'
 import { NetworkPicker } from './components/NetworkPicker'
-import { CopyButton, Field } from './components/ui'
+import { CopyButton, Field, Switch } from './components/ui'
+import { usePrefs } from './prefs'
 import { netLabel, type Acct } from './types'
 
 const TESTBADGE = <span className="tag test">TEST NETWORK · no real value</span>
@@ -122,13 +123,7 @@ export function SendDialog({ accounts, assets, env, initial, prefillTo, mode = '
         {review.simulation.status === 'reverted' && <div className="notice warn">The network predicts this transaction would fail: {review.simulation.reason}. Sending is blocked.</div>}
         {err && <div className="err" role="alert">{err}</div>}
       </>}
-      {step === 'sent' && result && <>
-        <h3 style={{ marginBottom: 6 }}>Submitted</h3>
-        <p>Your transaction was broadcast. It is <b>pending</b> until the network confirms it; Slint checks its status automatically and lists it in Activity.</p>
-        <div className="field"><span>Transaction ID</span></div><div className="mono">{result.hash}</div>
-        <div className="field" style={{ marginTop: 10 }}><span>Link (paste it to anyone to show the payment)</span></div><div className="mono">{result.explorerUrl}</div>
-        <div className="row" style={{ marginTop: 10 }}><CopyButton text={result.explorerUrl} label="Copy link"/><CopyButton text={result.hash} label="Copy transaction ID"/><button className="ghost-btn" onClick={() => void window.slint.openExplorer(result.explorerUrl)}><ExternalLink size={15}/>Open in explorer</button></div>
-      </>}
+      {step === 'sent' && result && review && <TxReceipt review={review} result={result} memo={isTon ? memo.trim() : ''}/>}
     </Dialog>
   )
 }
@@ -157,6 +152,46 @@ export function ReplaceDialog({ hash, mode, onClose, onDone }: { hash: string; m
       {err && <div className="err" role="alert">{err}</div>}
     </Dialog>
   )
+}
+
+/** Everything about the transaction you just sent. Switchable in Customize or right here. */
+function TxReceipt({ review, result, memo }: { review: SendReview; result: { hash: string; explorerUrl: string }; memo: string }) {
+  const { p, set } = usePrefs(); const sentAt = useRef(Date.now()).current
+  const [d, setD] = useState<{ status: string; confirmations: number | null; block: number | null; feePaid: { amountBase: string; decimals: number; symbol: string } | null } | null>(null)
+  useEffect(() => {
+    if (!p.txDetails) return
+    let live = true; let n = 0
+    const tick = async () => { try { const r = await window.slint.txDetail(result.hash); if (live) setD(r); if (r.status === 'pending' || r.status === 'unknown' || !r.confirmations) { if (++n < 60 && live) t = setTimeout(tick, 6000) } } catch { if (++n < 60 && live) t = setTimeout(tick, 6000) } }
+    let t = setTimeout(tick, 1500); return () => { live = false; clearTimeout(t) }
+  }, [p.txDetails, result.hash])
+  const amt = `${fmtUnits(review.amountBase, review.decimals, Math.min(review.decimals, 8))} ${review.symbol}`
+  const fee = d?.feePaid ?? (review.fees[0] ? { amountBase: review.fees[0].amountBase, decimals: review.fees[0].decimals, symbol: review.fees[0].symbol } : null)
+  const feeText = fee ? `${fmtUnits(fee.amountBase, fee.decimals, Math.min(fee.decimals, 8))} ${fee.symbol}${d?.feePaid ? '' : ' (estimate)'}` : 'n/a'
+  const tag = memo || review.lines.find(l => l.label === 'Comment')?.value || ''
+  const status = d?.status ?? 'pending'; const conf = d?.confirmations
+  const text = [`Slint transaction receipt`, `Status: ${status}${conf ? ` (${conf} confirmation${conf === 1 ? '' : 's'})` : ''}`, `Network: ${review.networkLabel}`, `From: ${review.account.address}`, `To: ${review.to}`, `Amount: ${amt}`, `Network fee: ${feeText}`, `Destination tag / comment: ${tag || 'none'}`, `Transaction ID: ${result.hash}`, `Explorer: ${result.explorerUrl}`, `Sent: ${new Date(sentAt).toISOString()}`].join('\n')
+  if (!p.txDetails) return (<>
+    <h3 style={{ marginBottom: 6 }}>Submitted</h3><p>Your transaction was broadcast and is listed in Activity.</p>
+    <div className="row" style={{ marginTop: 10 }}><CopyButton text={result.explorerUrl} label="Copy link"/><button className="ghost-btn" onClick={() => void window.slint.openExplorer(result.explorerUrl)}><ExternalLink size={15}/>Open in explorer</button></div>
+    <div className="row sb" style={{ marginTop: 14 }}><span className="muted">Show full receipt</span><Switch label="Show full receipt" checked={false} onChange={v => set({ txDetails: v })}/></div></>)
+  return (<>
+    <div className="row sb"><h3 style={{ margin: 0 }}>{status === 'confirmed' ? 'Confirmed' : status === 'failed' ? 'Failed' : 'Submitted'}</h3><span className={`tag ${status === 'failed' ? 'watch' : ''}`}>{status}{conf ? ` · ${conf} confirmation${conf === 1 ? '' : 's'}` : ''}</span></div>
+    {status === 'pending' && <p className="muted" style={{ marginTop: 4 }}>Waiting for the network. This updates by itself.</p>}
+    <dl className="review">
+      <div><dt>Transaction ID</dt><dd className="mono">{result.hash}</dd></div>
+      <div><dt>Block explorer</dt><dd className="mono">{result.explorerUrl}</dd></div>
+      <div><dt>Network</dt><dd>{review.networkLabel}</dd></div>
+      <div><dt>From</dt><dd className="mono">{review.account.address}</dd></div>
+      <div><dt>To</dt><dd className="mono">{review.to}</dd></div>
+      <div><dt>Amount</dt><dd><b>{amt}</b></dd></div>
+      <div><dt>Network fee</dt><dd>{feeText}</dd></div>
+      <div><dt>Destination tag / comment</dt><dd>{tag || <span className="muted">none</span>}</dd></div>
+      {d?.block != null && <div><dt>Block</dt><dd>{d.block}</dd></div>}
+      <div><dt>Sent</dt><dd>{new Date(sentAt).toLocaleString()}</dd></div>
+    </dl>
+    <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}><CopyButton text={result.hash} label="Copy transaction ID"/><CopyButton text={result.explorerUrl} label="Copy link"/><CopyButton text={text} label="Copy receipt"/><button className="ghost-btn" onClick={() => void window.slint.openExplorer(result.explorerUrl)}><ExternalLink size={15}/>Open in explorer</button></div>
+    <div className="row sb" style={{ marginTop: 14 }}><span className="muted">Show full receipt after sending</span><Switch label="Show full receipt" checked onChange={v => set({ txDetails: v })}/></div>
+  </>)
 }
 
 export function PreviewNote({ onClose, what }: { onClose: () => void; what: string }) {

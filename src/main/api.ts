@@ -67,6 +67,7 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     history: w(z.tuple([Env, Cur, z.number(), z.number()]), ([e, c, a, b]) => { svc.accounts(); return d.portfolio.history(e, c, a, b) }),
     marketHistory: w(z.tuple([Str(12).regex(/^[A-Za-z0-9]+$/), Cur, z.number().int().min(1).max(730)]), ([t, c, days]) => { svc.accounts(); return d.portfolio.marketHistory(t.toUpperCase(), c, days) }),
     activity: w(z.tuple([Env]), async ([e]) => { svc.accounts(); return d.activity.list(e) }),
+    txDetail: w(z.tuple([Str(100)]), async ([h]) => { svc.accounts(); return d.activity.detail(h) }),
     reconcile: w(none, async () => { svc.accounts(); await d.activity.reconcile(); return true }),
     prepareSend: w(z.tuple([z.object({ accountId: Str(64), assetId: Str(160), to: Str(120), amount: Str(40), speed: z.enum(['slow', 'normal', 'fast']).optional(), memo: Str(120).optional() })]), ([p]) => d.send.prepare(p)),
     prepareReplace: w(z.tuple([Str(100), z.enum(['speedup', 'cancel'])]), ([h, m]) => d.send.prepareReplace(h, m)),

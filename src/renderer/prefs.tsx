@@ -22,6 +22,7 @@ export interface Prefs {
   chartStyle: 'smooth' | 'straight' | 'steps'
   chartFill: boolean
   range: RangeKey
+  txDetails: boolean                 // show the full receipt (TXID, explorer, destination tag, confirmations) after sending
   bgDim: number; bgBlur: number     // custom background picture
 }
 export const NAV_ITEMS = [
@@ -31,7 +32,7 @@ export const NAV_ITEMS = [
 export const DEFAULTS: Prefs = {
   theme: 'blackberry', accent: '', blur: 14, glass: 1, radius: 'modest', density: 'comfortable', fontScale: 1, motion: 'full',
   clasp: true, charm: true, folds: 1, sidebar: 'hidden', navOrder: NAV_ITEMS.map(n => n.id), navHidden: [], layout: 'comfortable', hideBalance: false, hiddenAssets: [],
-  currency: 'USD', env: 'mainnet', chartStyle: 'smooth', chartFill: true, range: '30D', bgDim: 35, bgBlur: 0
+  currency: 'USD', env: 'mainnet', chartStyle: 'smooth', chartFill: true, range: '30D', bgDim: 35, bgBlur: 0, txDetails: true
 }
 const KEY = 'slint.prefs.v1'
 const load = (): Prefs => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return DEFAULTS } }

@@ -67,6 +67,7 @@ const api = {
   activity: (env: Env) => call<ActivityView>('activity', env),
   reconcile: () => call('reconcile'),
   prepareSend: (p: { accountId: string; assetId: string; to: string; amount: string; speed?: 'slow' | 'normal' | 'fast'; memo?: string }) => call<SendReview>('prepareSend', p),
+  txDetail: (hash: string) => call<{ status: string; confirmations: number | null; block: number | null; feePaid: { amountBase: string; decimals: number; symbol: string } | null }>('txDetail', hash),
   prepareReplace: (hash: string, mode: 'speedup' | 'cancel') => call<SendReview>('prepareReplace', hash, mode),
   confirmSend: (id: string) => call<{ hash: string; explorerUrl: string }>('confirmSend', id),
   cancelSend: (id: string) => call('cancelSend', id),

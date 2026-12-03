@@ -107,6 +107,30 @@ export class ActivityService {
     }
   }
 
+  /** Live details for one transaction sent from Slint: status, confirmations and the fee actually paid (best effort per chain). */
+  async detail(hash: string): Promise<{ status: TxStatus; confirmations: number | null; block: number | null; feePaid: { amountBase: string; decimals: number; symbol: string } | null }> {
+    await this.reconcile().catch(() => {})
+    const t = this.getLocal(hash); if (!t) throw new Error('Unknown transaction')
+    const out = { status: t.status, confirmations: null as number | null, block: null as number | null, feePaid: null as { amountBase: string; decimals: number; symbol: string } | null }
+    const n = NET_BY_KEY[t.network]
+    try {
+      if (t.chain === 'evm') {
+        const c: any = this.clientFor(t.network); const r = await c.getTransactionReceipt({ hash: hash as Hex })
+        out.block = Number(r.blockNumber); const tip = Number(await c.getBlockNumber()); out.confirmations = Math.max(1, tip - out.block + 1)
+        if (r.gasUsed !== undefined && r.effectiveGasPrice !== undefined) out.feePaid = { amountBase: (r.gasUsed * r.effectiveGasPrice).toString(), decimals: 18, symbol: n.native.symbol }
+      } else if (t.chain === 'bitcoin' || t.chain === 'litecoin') {
+        const st: any = await esplora(t.network, `/tx/${hash}/status`)
+        if (st?.confirmed) { out.block = Number(st.block_height); const tip = Number(await esplora(t.network, '/blocks/tip/height')); out.confirmations = Math.max(1, tip - out.block + 1) } else out.confirmations = 0
+        const tx: any = await esplora(t.network, `/tx/${hash}`).catch(() => null); if (tx?.fee !== undefined) out.feePaid = { amountBase: String(tx.fee), decimals: 8, symbol: n.native.symbol }
+      } else if (t.chain === 'solana') {
+        const r = await solRpc(t.network, 'getSignatureStatuses', [[hash], { searchTransactionHistory: true }]); const s = r.value?.[0]
+        if (s) { out.confirmations = s.confirmationStatus === 'finalized' ? 32 : (s.confirmations ?? 0); out.block = s.slot ?? null }
+        const tx: any = await solRpc(t.network, 'getTransaction', [hash, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' }]).catch(() => null); if (tx?.meta?.fee !== undefined) out.feePaid = { amountBase: String(tx.meta.fee), decimals: 9, symbol: n.native.symbol }
+      }
+    } catch { /* not indexed yet: status alone is shown */ }
+    return out
+  }
+
   async list(env: Env, limit = 60): Promise<ActivityView> {
     const accounts = this.getAccounts().filter(a => a.network === env)
     const notes: string[] = []

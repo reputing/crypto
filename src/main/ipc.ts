@@ -3,7 +3,7 @@ export const CHANNELS = [
   'appInfo', 'status', 'beginCreate', 'finishCreate', 'previewImport', 'finishImport', 'unlock', 'lock',
   'accounts', 'addAccount', 'rename', 'reorder', 'addWatch', 'reveal', 'changePassword', 'setIdleMinutes',
   'portfolio', 'history', 'marketHistory', 'activity', 'reconcile',
-  'prepareSend', 'prepareReplace', 'confirmSend', 'cancelSend', 'swapNetworks', 'swapTokens', 'swapQuote', 'swapConfirm', 'swapStatus', 'swapCancel',
+  'prepareSend', 'prepareReplace', 'txDetail', 'confirmSend', 'cancelSend', 'swapNetworks', 'swapTokens', 'swapQuote', 'swapConfirm', 'swapStatus', 'swapCancel',
   'portfolioCached', 'netHealth', 'exportAddresses', 'exportTransactions', 'revealKey', 'profileGet', 'profileSet', 'pickAvatar', 'pickBackground', 'saveBackground', 'getBackground', 'clearBackground',
   'contacts', 'contactSave', 'contactDelete', 'customTokens', 'customTokenAdd', 'customTokenRemove', 'rpcGet', 'rpcSet', 'backupExport', 'backupImport', 'tonPreview', 'tonImport', 'keyPreview', 'keyImport', 'removeAccount', 'networks', 'settingsGet', 'settingsSet', 'riskRate',
   'updateGet', 'updateCheck', 'updateDownload', 'updateInstall', 'updateAuto',

@@ -18,7 +18,8 @@ const mk = () => {
     estimateFeesPerGas: async () => ({ maxFeePerGas: 20n * 10n ** 9n, maxPriorityFeePerGas: 10n ** 9n }), estimateGas: async () => 21000n,
     readContract: async () => 5_000_000n, getChainId: async () => 11155111,
     sendRawTransaction: async ({ serializedTransaction }: any) => { if (state.failBroadcast) throw new Error('timeout'); sent.push(serializedTransaction); return '0x' },
-    getTransactionReceipt: async () => { if (state.receipt) return { status: state.receipt }; throw new Error('Transaction receipt could not be found') },
+    getTransactionReceipt: async () => { if (state.receipt) return { status: state.receipt, blockNumber: 100n, gasUsed: 21000n, effectiveGasPrice: 10n ** 9n }; throw new Error('Transaction receipt could not be found') },
+    getBlockNumber: async () => 104n,
     getTransaction: async ({ hash }: any) => { if (state.known.has(hash)) return {}; throw new Error('Transaction could not be found') }
   } as unknown as EvmClient
   let t = 1_000_000
@@ -103,5 +104,11 @@ describe('send service', () => {
     const r2 = await m.send.prepare({ accountId: m.acct.id, assetId: 'sepolia:testnet:native', to: TO, amount: '0.2' }); const out2 = await m.send.confirm(r2.id)
     m.state.nonce = 4; await expect(m.send.prepareReplace(out2.hash, 'speedup')).rejects.toThrow(/already confirmed/)
     await expect(m.send.prepareReplace(out.hash, 'speedup')).rejects.toThrow(/Only a pending/)
+  })
+  it('transaction detail reports status, confirmations, block and the fee actually paid', async () => {
+    const m = mk(); const r = await m.send.prepare({ accountId: m.acct.id, assetId: 'sepolia:testnet:native', to: TO, amount: '0.1' }); const out = await m.send.confirm(r.id)
+    m.state.receipt = 'success'; const d = await m.activity.detail(out.hash)
+    expect(d).toMatchObject({ status: 'confirmed', confirmations: 5, block: 100, feePaid: { amountBase: (21000n * 10n ** 9n).toString(), decimals: 18, symbol: 'ETH' } })
+    await expect(m.activity.detail('0xnope')).rejects.toThrow(/Unknown/)
   })
 })
