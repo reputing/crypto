@@ -66,7 +66,7 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     marketHistory: w(z.tuple([Str(12).regex(/^[A-Za-z0-9]+$/), Cur, z.number().int().min(1).max(730)]), ([t, c, days]) => { svc.accounts(); return d.portfolio.marketHistory(t.toUpperCase(), c, days) }),
     activity: w(z.tuple([Env]), async ([e]) => { svc.accounts(); return d.activity.list(e) }),
     reconcile: w(none, async () => { svc.accounts(); await d.activity.reconcile(); return true }),
-    prepareSend: w(z.tuple([z.object({ accountId: Str(64), assetId: Str(120), to: Str(120), amount: Str(40) })]), ([p]) => d.send.prepare(p)),
+    prepareSend: w(z.tuple([z.object({ accountId: Str(64), assetId: Str(160), to: Str(120), amount: Str(40), speed: z.enum(['slow', 'normal', 'fast']).optional(), memo: Str(120).optional() })]), ([p]) => d.send.prepare(p)),
     confirmSend: w(z.tuple([Str(64)]), ([id]) => d.send.confirm(id)),
     cancelSend: w(z.tuple([Str(64)]), ([id]) => { d.send.cancel(id) }),
     dappStatus: w(none, () => ({ ...(d.bridge?.status() ?? { listening: false, port: 0, paired: false, connected: false }), extensionDir: d.extensionDir })),

@@ -46,9 +46,10 @@ export async function utxoBalance(key: string, address: string): Promise<bigint>
 }
 
 // ---------------------------------------------------------------- Solana
+export class RpcFailure extends Error { status?: number; constructor(public code: number, msg: string) { super(msg); if (code === 429) this.status = 429 } }
 export const solRpc = (key: string, method: string, params: unknown[]) => pools.get(key).run(async (u, s) => {
   const j = await postJson(u, { jsonrpc: '2.0', id: 1, method, params }, s)
-  if (j.error) { const e = new HttpError(j.error.code === 429 ? 429 : 200, j.error.message); throw e }
+  if (j.error) throw new RpcFailure(j.error.code, j.error.message)
   return j.result
 })
 export const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'

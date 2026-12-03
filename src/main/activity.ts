@@ -79,6 +79,7 @@ export class ActivityService {
   private write(rows: LocalTx[]) { fs.mkdirSync(this.dir, { recursive: true }); const tmp = this.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(rows), { mode: 0o600 }); fs.renameSync(tmp, this.file) }
   addLocal(tx: LocalTx) { const r = this.read().filter(x => x.hash !== tx.hash); r.push(tx); this.write(r) }
   setStatus(hash: string, status: TxStatus) { const r = this.read(); const t = r.find(x => x.hash === hash); if (t && t.status !== status) { t.status = status; this.write(r) } }
+  removeLocal(hash: string) { this.write(this.read().filter(x => x.hash !== hash)) }
   getLocal(hash: string) { return this.read().find(x => x.hash === hash) }
   localTxs() { return this.read() }
   pendingCount() { return this.read().filter(t => t.status === 'pending' || t.status === 'unknown').length }
@@ -98,7 +99,10 @@ export class ActivityService {
         } else if (t.chain === 'solana') {
           const r = await solRpc(t.network, 'getSignatureStatuses', [[t.hash], { searchTransactionHistory: true }])
           const s = r.value?.[0]; if (s) this.setStatus(t.hash, s.err ? 'failed' : s.confirmationStatus === 'processed' ? 'pending' : 'confirmed'); else if (this.now() - t.createdAt > 3 * 60_000) this.setStatus(t.hash, 'unknown')
-        } // TON: status is reconciled through chain history (actions) below
+        } else if (t.chain === 'ton') {
+          const r: any = await tonV3(t.network, 'transactionsByMessage', { msg_hash: t.hash, direction: 'in', limit: '1' }).catch(() => null)
+          const tx = r?.transactions?.[0]; if (tx) this.setStatus(t.hash, tx.description?.aborted || tx.description?.compute_ph?.success === false ? 'failed' : 'confirmed'); else if (this.now() - t.createdAt > 10 * 60_000) this.setStatus(t.hash, 'unknown')
+        }
       } catch { /* provider down: keep state */ }
     }
   }

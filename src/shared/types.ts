@@ -70,14 +70,17 @@ export interface ActivityItem {
 }
 export interface ActivityView { items: ActivityItem[]; notes: string[] }
 
+export interface FeeLine { label: string; amountBase: string; decimals: number; symbol: string; note?: string }
 export interface SendReview {
   id: string; expiresAt: number
+  family: Family; network: string; networkLabel: string; env: Env
   account: { id: string; name: string; address: string }
-  chainLabel: string; env: Env; chainId: number
   to: string; symbol: string; contract?: string
   amountBase: string; decimals: number
-  fee: { symbol: string; maxFeeBase: string; decimals: number; gas: string; maxFeePerGasGwei: string }
-  remainingBase: string; remainingSymbol: string
-  nonce: number
-  simulation: { status: 'ok' | 'reverted' | 'unavailable'; reason?: string }
+  fees: FeeLine[]
+  remaining?: { amountBase: string; decimals: number; symbol: string }
+  lines: { label: string; value: string; mono?: boolean }[]     // chain-specific details (nonce, inputs, change, ...)
+  warnings: string[]
+  simulation: { status: 'ok' | 'reverted' | 'unavailable' | 'none'; reason?: string }
+  chainId?: number; nonce?: number
 }

@@ -118,8 +118,8 @@ const homeA = tmp('slint-a-'); let phraseA = '', evmA = ''
   await step('send guard rails: invalid recipient and unfunded testnet account are refused before signing', async () => {
     await nav(w, 'Portfolio'); await w.getByRole('button', { name: 'Network' }).click(); await w.getByRole('menuitemradio', { name: /Testnet/ }).click(); await w.waitForTimeout(2500)
     await w.getByRole('button', { name: 'Send', exact: true }).click(); await w.getByRole('dialog').waitFor()
-    await w.getByLabel('Recipient address').fill('0x123'); await w.getByLabel(/^Amount/).fill('0.01'); await w.getByRole('button', { name: 'Review' }).click()
-    await w.getByText(/valid Ethereum address/).waitFor()
+    await w.getByLabel('Recipient address').fill('0x123'); await w.getByLabel(/^Amount/).fill('0.01')
+    await w.getByText(/does not look like a valid address/).waitFor(); assert.equal(await w.getByRole('button', { name: 'Review' }).isDisabled(), true) // blocked before anything is prepared
     await w.getByLabel('Recipient address').fill('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'); await w.getByRole('button', { name: 'Review' }).click()
     await w.getByText(/Insufficient|fee/).first().waitFor({ timeout: 30000 })
     await w.keyboard.press('Escape')

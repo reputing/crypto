@@ -55,17 +55,17 @@ export function SendDialog({ accounts, assets, env, initial, mode = 'send', onCl
   const [to, setTo] = useState(''); const [amount, setAmount] = useState(''); const [max, setMax] = useState(mode === 'move')
   const [step, setStep] = useState<SendStep>('form'); const [review, setReview] = useState<SendReview | null>(null)
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [result, setResult] = useState<{ hash: string; explorerUrl: string } | null>(null)
-  const [left, setLeft] = useState(0)
+  const [left, setLeft] = useState(0); const [speed, setSpeed] = useState<'slow' | 'normal' | 'fast'>('normal'); const [memo, setMemo] = useState('')
   useEffect(() => { if (!review) return; const t = setInterval(() => setLeft(Math.max(0, Math.round((review.expiresAt - Date.now()) / 1000))), 500); return () => clearInterval(t) }, [review])
   useEffect(() => () => { if (review && step === 'review') void window.slint.cancelSend(review.id).catch(() => {}) }, [review, step])
   if (preview) return <Dialog title="Send" onClose={onClose}><div className="notice">This is preview data, not a wallet. Open a real wallet to send.</div></Dialog>
-  const unsupported = asset && asset.chain !== 'evm'
+  const utxo = asset?.chain === 'bitcoin' || asset?.chain === 'litecoin'; const isTon = asset?.chain === 'ton'
   const wrong = asset && to.trim() ? wrongNetworkMessage(to, asset.chain, env) : null
   const amtOk = max || (() => { try { return parseUnits(amount, asset?.decimals ?? 18) > 0n } catch { return false } })()
   const prepare = async () => {
     if (!acct || !asset) return
     setBusy(true); setErr('')
-    try { const r = await window.slint.prepareSend({ accountId: acct.id, assetId: asset.id, to, amount: max ? 'max' : amount }); setReview(r); setLeft(Math.round((r.expiresAt - Date.now()) / 1000)); setStep('review') }
+    try { const r = await window.slint.prepareSend({ accountId: acct.id, assetId: asset.id, to, amount: max ? 'max' : amount, ...(utxo ? { speed } : {}), ...(isTon && memo.trim() ? { memo: memo.trim() } : {}) }); setReview(r); setLeft(Math.round((r.expiresAt - Date.now()) / 1000)); setStep('review') }
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const confirm = async () => {
@@ -76,7 +76,7 @@ export function SendDialog({ accounts, assets, env, initial, mode = 'send', onCl
   }
   const title = mode === 'move' ? 'Move funds' : 'Send'
   const footer = step === 'form'
-    ? <><button className="ghost-btn" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy || !acct || !to.trim() || !amtOk || !!unsupported || !!wrong} onClick={prepare}>{busy ? 'Preparing…' : 'Review'}</button></>
+    ? <><button className="ghost-btn" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy || !acct || !to.trim() || !amtOk || !!wrong} onClick={prepare}>{busy ? 'Preparing…' : 'Review'}</button></>
     : step === 'review' && review
       ? <><button className="ghost-btn" onClick={() => { void window.slint.cancelSend(review.id).catch(() => {}); setReview(null); setStep('form') }}>Back</button>
         <button className="btn-primary" disabled={busy || left === 0 || review.simulation.status === 'reverted'} onClick={confirm}>{busy ? 'Signing…' : left === 0 ? 'Expired' : 'Confirm and send'}</button></>
@@ -85,9 +85,7 @@ export function SendDialog({ accounts, assets, env, initial, mode = 'send', onCl
     <Dialog title={title} onClose={onClose} footer={footer} wide>
       {step === 'form' && <>
         <Field label="Asset and network" hint="Every asset is listed per network. Make sure the network matches where the recipient expects the funds."><select value={assetId} onChange={e => { setAssetId(e.target.value); setAccId(''); if (mode !== 'move') setMax(false) }}>{sendable.map(a => <option key={a.id} value={a.id}>{a.name} ({a.symbol}) · on {a.chainLabel}{a.listed ? '' : ' · unverified'}</option>)}</select></Field>
-        {unsupported
-          ? <div className="notice warn">Sending {asset!.symbol} on {asset!.chainLabel} is not available in this build yet. You can still receive it and view it.</div>
-          : <>
+        {<>
             <Field label="From account"><select value={acct?.id ?? ''} onChange={e => setAccId(e.target.value)}>{candidates.map(a => <option key={a.id} value={a.id}>{a.name} · {netLabel(a)}</option>)}</select></Field>
             {!candidates.length && <div className="notice warn">No signing account on this network (watch-only accounts cannot sign).</div>}
             {mode === 'move'
@@ -97,6 +95,8 @@ export function SendDialog({ accounts, assets, env, initial, mode = 'send', onCl
             <Field label={`Amount (${asset?.symbol})`}>
               <div className="row"><input style={{ flex: 1 }} inputMode="decimal" value={max ? 'Maximum available' : amount} disabled={max} onChange={e => setAmount(e.target.value)} placeholder="0.0"/>{mode !== 'move' && <button className="ghost-btn" onClick={() => setMax(m => !m)} aria-pressed={max}>{max ? 'Enter amount' : 'Send max'}</button>}</div>
             </Field>
+            {utxo && <Field label="Network fee speed" hint="Higher speed costs more and confirms sooner. You see the exact fee before confirming."><select value={speed} onChange={e => setSpeed(e.target.value as 'slow' | 'normal' | 'fast')}><option value="slow">Slow (about 2 hours)</option><option value="normal">Normal (about 30 minutes)</option><option value="fast">Fast (next block)</option></select></Field>}
+            {isTon && <Field label="Comment (optional)" hint="Public on-chain. Exchanges often need a memo here; double-check what they ask for."><input value={memo} maxLength={120} onChange={e => setMemo(e.target.value)} placeholder="Optional comment"/></Field>}
             {asset?.balanceBase != null && <small className="muted">Available: {fmtUnits(asset.balanceBase, asset.decimals, Math.min(asset.decimals, 8))} {asset.symbol} on {asset.chainLabel}</small>}
           </>}
         {err && <div className="err" role="alert">{err}</div>}
@@ -104,16 +104,17 @@ export function SendDialog({ accounts, assets, env, initial, mode = 'send', onCl
       {step === 'review' && review && <>
         <p className="muted" style={{ marginTop: 0 }}>Check every line. This exact transaction is what will be signed. {left > 0 ? `Valid for ${left}s.` : 'This review expired.'}</p>
         <dl className="review">
-          <div><dt>Network</dt><dd>{review.chainLabel} (chain {review.chainId}) {review.env === 'testnet' && TESTBADGE}</dd></div>
+          <div><dt>Network</dt><dd>{review.networkLabel}{review.chainId ? ` (chain ${review.chainId})` : ''} {review.env === 'testnet' && TESTBADGE}</dd></div>
           <div><dt>From</dt><dd>{review.account.name}<div className="mono">{review.account.address}</div></dd></div>
           <div><dt>To (full address)</dt><dd className="mono">{review.to}</dd></div>
           <div><dt>Amount</dt><dd><b>{fmtUnits(review.amountBase, review.decimals, review.decimals > 8 ? 8 : review.decimals)} {review.symbol}</b></dd></div>
           {review.contract && <div><dt>Token contract</dt><dd className="mono">{review.contract}</dd></div>}
-          <div><dt>Network fee (max)</dt><dd>{fmtUnits(review.fee.maxFeeBase, 18, 8)} {review.fee.symbol} <small className="muted">gas {review.fee.gas} × {review.fee.maxFeePerGasGwei} gwei</small></dd></div>
-          <div><dt>Remaining after</dt><dd>{fmtUnits(review.remainingBase, review.decimals, Math.min(review.decimals, 8))} {review.remainingSymbol}</dd></div>
-          <div><dt>Nonce</dt><dd>{review.nonce}</dd></div>
+          {review.fees.map((f, i) => <div key={i}><dt>{f.label}</dt><dd>{fmtUnits(f.amountBase, f.decimals, Math.min(f.decimals, 8))} {f.symbol}{f.note && <> <small className="muted">{f.note}</small></>}</dd></div>)}
+          {review.remaining && <div><dt>Remaining after</dt><dd>{fmtUnits(review.remaining.amountBase, review.remaining.decimals, Math.min(review.remaining.decimals, 8))} {review.remaining.symbol}</dd></div>}
+          {review.lines.map((l, i) => <div key={'l' + i}><dt>{l.label}</dt><dd className={l.mono ? 'mono' : undefined}>{l.value}</dd></div>)}
         </dl>
-        {review.simulation.status === 'ok' && <div className="notice">Gas estimation succeeded. This is not a safety guarantee about the recipient.</div>}
+        {review.warnings.map((w, i) => <div key={i} className="notice warn">{w}</div>)}
+        {review.simulation.status === 'ok' && <div className="notice">The network dry-run succeeded. This is not a safety guarantee about the recipient.</div>}
         {review.simulation.status === 'unavailable' && <div className="notice warn">Simulation unavailable ({review.simulation.reason}). That does not mean this transaction is safe.</div>}
         {review.simulation.status === 'reverted' && <div className="notice warn">The network predicts this transaction would fail: {review.simulation.reason}. Sending is blocked.</div>}
         {err && <div className="err" role="alert">{err}</div>}

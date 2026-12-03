@@ -1,64 +1,58 @@
 import { randomUUID } from 'node:crypto'
-import { getAddress, parseAbi, type Hex } from 'viem'
-import type { Env, SendReview } from '../shared/types'
+import type { SendReview } from '../shared/types'
 import { NET_BY_KEY, txUrl } from '../core/networks'
-import { parseUnits } from '../core/amounts'
 import { findToken } from '../core/tokens'
-import { evmChainOf, prepareEvm, receiptStatus, signEvm, type Asset, type EvmClient, type UnsignedEvm } from '../core/chains/evm'
+import { utxoKey } from '../core/wallet'
+import type { EvmClient } from '../core/chains/evm'
 import type { WalletService } from './service'
 import type { ActivityService } from './activity'
+import { Rejected, prepEvm, prepSolana, prepTon, prepUtxo, realPorts, type Ctx, type Ports, type PrepareParams, type PreparedTx, type TokenRef } from './send-adapters'
 
-const BAL = parseAbi(['function balanceOf(address) view returns (uint256)'])
 const REVIEW_TTL = 2 * 60_000
-const ser = (tx: UnsignedEvm) => JSON.stringify(tx, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
-
-interface Stored { review: SendReview; tx: Readonly<UnsignedEvm>; digest: string; accountId: string; asset: Asset; env: Env; net: string; state: 'ready' | 'submitting' | 'done' | 'invalid' }
+interface Stored { review: SendReview; prepared: PreparedTx; accountId: string; net: string; state: 'ready' | 'submitting' | 'done' | 'invalid' }
+export type { PrepareParams }
 
 /**
- * Prepare -> review -> confirm. The renderer only ever holds a review id.
- * Confirm signs the exact frozen payload that was shown, once, and only while the vault is unlocked.
+ * Prepare -> review -> confirm, for every chain. The renderer only ever holds a review id.
+ * Confirm re-validates, signs the exact reviewed payload once, records it as pending BEFORE broadcast, then broadcasts.
  */
 export class SendService {
   private reviews = new Map<string, Stored>()
-  constructor(private svc: WalletService, private activity: ActivityService, private clientFor: (net: string) => EvmClient, private customTokens: () => { net: string; address: string; symbol: string; decimals: number }[] = () => [], private now = () => Date.now()) {}
+  constructor(
+    private svc: WalletService, private activity: ActivityService, private clientFor: (net: string) => EvmClient,
+    private customTokens: () => { net: string; address: string; symbol: string; decimals: number }[] = () => [],
+    private now = () => Date.now(), private ports: Ports = realPorts
+  ) {}
 
   invalidateAll() { for (const r of this.reviews.values()) if (r.state === 'ready') r.state = 'invalid'; this.reviews.clear() }
 
-  resolveAsset(assetId: string): { env: Env; net: string; asset: Asset } {
-    const [net, env, id] = assetId.split(':'); const n = NET_BY_KEY[net]
-    if (!n || n.family !== 'evm' || n.env !== env) throw new Error('Sending on this network is not available in this build yet')
-    if (id === 'native') return { env: n.env, net, asset: { kind: 'native' } }
-    const t = findToken(net, id) ?? this.customTokens().find(x => x.net === net && x.address.toLowerCase() === id.toLowerCase())
-    if (!t) throw new Error('Unknown asset')
-    return { env: n.env, net, asset: { kind: 'erc20', contract: t.address, symbol: t.symbol, decimals: t.decimals } }
+  /** assetId = `network:env:native|contract`. Returns the network and (for tokens) what we know about the token. */
+  resolveAsset(assetId: string) {
+    const [net, env, ...rest] = assetId.split(':'); const id = rest.join(':'); const n = NET_BY_KEY[net]
+    if (!n || n.env !== env) throw new Error('Unknown asset')
+    if (id === 'native') return { n, token: undefined as TokenRef | undefined }
+    const known = findToken(net, id) ?? this.customTokens().find(x => x.net === net && x.address.toLowerCase() === id.toLowerCase())
+    if (known) return { n, token: { address: known.address, symbol: known.symbol, decimals: known.decimals, dp: (known as { dp?: number }).dp } }
+    // Tokens that were only discovered on-chain (Solana mints, TON jettons) are verified against the chain by the adapter.
+    if (n.family === 'solana' || n.family === 'ton') return { n, token: { address: id, symbol: n.family === 'ton' ? 'JETTON' : 'TOKEN', decimals: n.family === 'ton' ? 9 : 0 } }
+    throw new Error('Unknown asset')
   }
 
-  async prepare(p: { accountId: string; assetId: string; to: string; amount: string }): Promise<SendReview> {
+  async prepare(p: PrepareParams): Promise<SendReview> {
     const acct = this.svc._account(p.accountId) // throws LOCKED / Unknown account
-    if (acct.kind !== 'hd') throw new Error('Watch-only accounts cannot sign')
-    if (acct.family !== 'evm') throw new Error('Select an Ethereum account')
-    const { env, net, asset } = this.resolveAsset(p.assetId)
-    if (acct.network !== env) throw new Error('Account and asset are on different networks')
-    const chain = evmChainOf(net)
-    const decimals = asset.kind === 'native' ? 18 : asset.decimals
-    const symbol = asset.kind === 'native' ? chain.symbol : asset.symbol
-    const client = this.clientFor(net)
-    const amount = p.amount === 'max' ? 'max' as const : parseUnits(p.amount, decimals)
-    const prep = await prepareEvm(client, chain, acct.address, p.to, asset, amount)
-    let remaining: bigint
-    if (asset.kind === 'native') remaining = prep.nativeBalance - prep.amountBase - prep.maxFeeWei
-    else remaining = ((await client.readContract({ address: asset.contract as Hex, abi: BAL, functionName: 'balanceOf', args: [getAddress(acct.address)] })) as bigint) - prep.amountBase
-    if (remaining < 0n) throw new Error('Insufficient balance')
-    const tx = Object.freeze({ ...prep.tx })
-    const review: SendReview = {
-      id: randomUUID(), expiresAt: this.now() + REVIEW_TTL,
-      account: { id: acct.id, name: acct.name, address: acct.address },
-      chainLabel: chain.name, env, chainId: chain.chainId, to: getAddress(p.to.trim()), symbol, contract: asset.kind === 'erc20' ? asset.contract : undefined,
-      amountBase: prep.amountBase.toString(), decimals,
-      fee: { symbol: chain.symbol, maxFeeBase: prep.maxFeeWei.toString(), decimals: 18, gas: tx.gas.toString(), maxFeePerGasGwei: (Number(tx.maxFeePerGas) / 1e9).toFixed(2) },
-      remainingBase: remaining.toString(), remainingSymbol: symbol, nonce: tx.nonce, simulation: prep.simulation
-    }
-    this.reviews.set(review.id, { review, tx, digest: ser(tx), accountId: acct.id, asset, env, net, state: 'ready' })
+    if (acct.kind === 'watch') throw new Error('Watch-only accounts cannot sign')
+    const { n, token } = this.resolveAsset(p.assetId)
+    if (acct.family !== n.family) throw new Error(`Select a ${familyName(n.family)} account for this asset`)
+    if (acct.network !== n.env) throw new Error('Account and asset are on different networks')
+    if ((n.family === 'bitcoin' || n.family === 'litecoin') && n.key !== utxoKey(n.family, acct.network)) throw new Error('Account and asset are on different networks')
+    if (p.memo && n.family !== 'ton') throw new Error('Comments are only supported on TON')
+    const ctx: Ctx = { ports: this.ports, clientFor: this.clientFor, seed: () => this.svc._seed(), key: id => this.svc._privateKey(id), customTokens: this.customTokens, now: this.now }
+    const prepared = n.family === 'evm' ? await prepEvm(ctx, p, acct, n, token)
+      : n.family === 'bitcoin' || n.family === 'litecoin' ? await prepUtxo(ctx, p, acct, n)
+      : n.family === 'solana' ? await prepSolana(ctx, p, acct, n, token)
+      : await prepTon(ctx, p, acct, n, token)
+    const review: SendReview = { ...prepared.review, id: randomUUID(), expiresAt: this.now() + REVIEW_TTL }
+    this.reviews.set(review.id, { review, prepared, accountId: acct.id, net: n.key, state: 'ready' })
     return review
   }
 
@@ -72,29 +66,21 @@ export class SendService {
     r.state = 'submitting'
     try {
       if (this.now() > r.review.expiresAt) throw new Error('Review expired. Review the transaction again.')
-      const acct = this.svc._account(r.accountId) // throws LOCKED if the session ended
-      if (ser(r.tx) !== r.digest) throw new Error('Payload changed after review')
-      const client = this.clientFor(r.net)
-      // Re-check funds and nonce right before signing.
-      const [bal, nonce] = await Promise.all([client.getBalance({ address: acct.address as Hex }), client.getTransactionCount({ address: acct.address as Hex, blockTag: 'pending' })])
-      if (nonce !== r.tx.nonce) throw new Error('Account activity changed since review (nonce). Review again.')
-      const native = r.asset.kind === 'native' ? r.tx.value : 0n
-      if (bal < native + r.tx.gas * r.tx.maxFeePerGas) throw new Error('Balance no longer covers amount and fee')
-      const key = this.svc._privateKey(acct.id)
-      let signed: { raw: Hex; hash: Hex }
-      try { signed = await signEvm(key, r.tx as UnsignedEvm) } finally { key.fill(0) }
+      this.svc._account(r.accountId) // throws LOCKED if the session ended
+      await r.prepared.guard()
+      const signed = await r.prepared.sign()
       // Persist BEFORE broadcast so an ambiguous failure can be reconciled by hash.
-      const rv = r.review
-      this.activity.addLocal({ hash: signed.hash, accountId: acct.id, network: r.net, chain: 'evm', env: r.env, to: rv.to, symbol: rv.symbol, contract: rv.contract, amountBase: rv.amountBase, decimals: rv.decimals,
-        dp: r.asset.kind === 'native' ? 8 : (findToken(r.net, (r.asset as any).contract)?.dp ?? 4), createdAt: this.now(), status: 'pending', nonce: r.tx.nonce,
-        params: { to: r.tx.to, value: r.tx.value.toString(), data: r.tx.data, gas: r.tx.gas.toString(), maxFeePerGas: r.tx.maxFeePerGas.toString(), maxPriorityFeePerGas: r.tx.maxPriorityFeePerGas.toString() } })
-      try { await client.sendRawTransaction({ serializedTransaction: signed.raw }) }
+      this.activity.addLocal({ ...signed.local, createdAt: this.now(), status: 'pending' })
+      try { await signed.broadcast() }
       catch (e) {
+        if (e instanceof Rejected) { this.activity.removeLocal(signed.hash); throw new Error(`The network refused this transaction: ${e.message}`) } // definitely not sent
         let s: string = 'notfound'
-        try { s = await receiptStatus(client, signed.hash) } catch { /* provider still down */ }
-        if (s === 'notfound') { this.activity.setStatus(signed.hash, 'unknown'); r.state = 'done'
-          throw new Error(`Broadcast result is unknown (${(e as Error).message.split('\n')[0]}). Hash ${signed.hash}. Slint will check it automatically; do not resend until it resolves.`) }
-        // found on chain or in mempool: it did go out
+        try { s = await signed.lookup() } catch { /* provider still down */ }
+        if (s === 'notfound') {
+          this.activity.setStatus(signed.hash, 'unknown'); r.state = 'done'
+          throw new Error(`Broadcast result is unknown (${(e as Error).message.split('\n')[0]}). ID ${signed.hash}. Slint will check it automatically; do not resend until it resolves.`)
+        }
+        // found on chain or in the mempool: it did go out
       }
       r.state = 'done'
       return { hash: signed.hash, explorerUrl: txUrl(NET_BY_KEY[r.net], signed.hash) }
@@ -102,3 +88,5 @@ export class SendService {
     finally { if ((r.state as string) !== 'ready') this.reviews.delete(id) }
   }
 }
+
+const familyName = (f: string) => ({ evm: 'Ethereum-compatible', bitcoin: 'Bitcoin', litecoin: 'Litecoin', solana: 'Solana', ton: 'TON' } as Record<string, string>)[f] ?? f
