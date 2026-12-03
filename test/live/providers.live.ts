@@ -166,3 +166,15 @@ describe('live: cross-chain quotes (NEAR Intents, dry run, nothing is sent)', ()
     expect(q.amountOut).toBeGreaterThan(0n)
   }, 60_000)
 })
+
+describe('live: Jupiter builds a transaction that passes Slint verification (nothing is signed or sent)', () => {
+  it('SOL -> USDC and USDC -> SOL', async () => {
+    const { jupQuote, jupBuild, verifyJupiterTx, WSOL } = await import('../../src/core/providers/jupiter')
+    const user = '7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV', USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+    for (const [i, o, a, sol] of [[WSOL, USDC, 100_000_000n, true], [USDC, WSOL, 5_000_000n, false]] as const) {
+      const q = await jupQuote({ inputMint: i, outputMint: o, amount: a, slippageBps: 50 })
+      const tx = await jupBuild(q, user)
+      expect(verifyJupiterTx(tx, { user, inMint: i, inAmount: a, solIn: sol, maxSlippageBps: 50 }).problems).toEqual([])
+    }
+  }, 60_000)
+})

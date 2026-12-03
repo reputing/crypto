@@ -7,6 +7,7 @@ import { ActivityService } from './activity'
 import { SendService } from './send'
 import { SwapService, SwapFacade } from './swap'
 import { TonSwapService } from './tonswap'
+import { SolSwapService } from './solswap'
 import { UpdaterService, type UpdaterPort } from './updater'
 import { NotifyService } from './notify'
 import { RiskService } from './risk'
@@ -51,7 +52,7 @@ const panic = new PanicService(state, {
   hide: () => { if (win && !win.isDestroyed()) win.minimize() },
   register: (a, cb) => { try { return globalShortcut.register(a, cb) } catch { return false } }, unregister: a => globalShortcut.unregister(a)
 })
-const swap = new SwapFacade(new SwapService(svc, activity, clientFor, safeCustom), new TonSwapService(svc, activity))
+const swap = new SwapFacade(new SwapService(svc, activity, clientFor, safeCustom), new TonSwapService(svc, activity), new SolSwapService(svc, activity))
 const risk = new RiskService(state)
 const updatesPossible = app.isPackaged && preview === 'off' && !process.env.PORTABLE_EXECUTABLE_DIR
 let updaterPort: UpdaterPort | null = null

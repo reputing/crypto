@@ -222,12 +222,13 @@ export class SwapService {
 
 /** One entry point for the renderer: EVM swaps (Velora) and TON swaps (STON.fi). */
 export class SwapFacade {
-  constructor(private evm: SwapService, private ton: import('./tonswap').TonSwapService) {}
-  networks() { return [...this.evm.networks(), { key: 'ton', label: NET_BY_KEY.ton.label }] }
-  tokens(net: string): SwapToken[] { return net === 'ton' ? this.ton.tokens() : this.evm.tokens(net) }
-  quote(p: { accountId: string; from: string; to: string; amount: string; slippageBps?: number }) { return p.from.startsWith('ton:') ? this.ton.quote(p) : this.evm.quote(p) }
-  confirm(id: string) { return this.ton.has(id) ? this.ton.confirm(id) : this.evm.confirm(id) }
-  status(id: string) { return this.ton.has(id) ? this.ton.status(id) : this.evm.status(id) }
-  cancel(id: string) { if (this.ton.has(id)) this.ton.cancel(id); else this.evm.cancel(id) }
-  invalidateAll() { this.evm.invalidateAll(); this.ton.invalidateAll() }
+  constructor(private evm: SwapService, private ton: import('./tonswap').TonSwapService, private sol: import('./solswap').SolSwapService) {}
+  networks() { return [...this.evm.networks(), { key: 'ton', label: NET_BY_KEY.ton.label }, { key: 'solana', label: NET_BY_KEY.solana.label }] }
+  tokens(net: string): SwapToken[] { return net === 'ton' ? this.ton.tokens() : net === 'solana' ? this.sol.tokens() : this.evm.tokens(net) }
+  quote(p: { accountId: string; from: string; to: string; amount: string; slippageBps?: number }) { return p.from.startsWith('ton:') ? this.ton.quote(p) : p.from.startsWith('solana:') ? this.sol.quote(p) : this.evm.quote(p) }
+  private by(id: string) { return this.ton.has(id) ? this.ton : this.sol.has(id) ? this.sol : this.evm }
+  confirm(id: string) { return this.by(id).confirm(id) }
+  status(id: string) { return this.by(id).status(id) }
+  cancel(id: string) { this.by(id).cancel(id) }
+  invalidateAll() { this.evm.invalidateAll(); this.ton.invalidateAll(); this.sol.invalidateAll() }
 }
