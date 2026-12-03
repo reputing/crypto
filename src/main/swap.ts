@@ -43,6 +43,7 @@ export class SwapService {
     private now = () => Date.now(), private fee: Cfg = configuredFee, private ports: SwapPorts = { price: getPrice, build: buildTx }, private pollMs = 3000
   ) {}
 
+  has(id: string) { return this.reviews.has(id) }
   invalidateAll() { for (const r of this.reviews.values()) if (r.state === 'ready') r.state = 'invalid' }
 
   networks() { return Object.keys(PARASWAP_NETWORKS).map(k => ({ key: k, label: NET_BY_KEY[k].label })) }
@@ -217,4 +218,16 @@ export class SwapService {
   }
 
   private gc() { for (const [id, r] of this.reviews) if (r.state !== 'running' && this.now() - r.at > 30 * 60_000) this.reviews.delete(id) }
+}
+
+/** One entry point for the renderer: EVM swaps (Velora) and TON swaps (STON.fi). */
+export class SwapFacade {
+  constructor(private evm: SwapService, private ton: import('./tonswap').TonSwapService) {}
+  networks() { return [...this.evm.networks(), { key: 'ton', label: NET_BY_KEY.ton.label }] }
+  tokens(net: string): SwapToken[] { return net === 'ton' ? this.ton.tokens() : this.evm.tokens(net) }
+  quote(p: { accountId: string; from: string; to: string; amount: string; slippageBps?: number }) { return p.from.startsWith('ton:') ? this.ton.quote(p) : this.evm.quote(p) }
+  confirm(id: string) { return this.ton.has(id) ? this.ton.confirm(id) : this.evm.confirm(id) }
+  status(id: string) { return this.ton.has(id) ? this.ton.status(id) : this.evm.status(id) }
+  cancel(id: string) { if (this.ton.has(id)) this.ton.cancel(id); else this.evm.cancel(id) }
+  invalidateAll() { this.evm.invalidateAll(); this.ton.invalidateAll() }
 }

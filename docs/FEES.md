@@ -11,6 +11,8 @@ export const FEES = { swapBps: 500, evmAddress: '0xYourReceivingAddress' }   // 
 * The same EVM address receives the fee on every EVM network. Use an address whose key **you** control, and test with a small swap first.
 * `swapBps` above 1000 (10%) is refused at runtime (`MAX_SWAP_FEE_BPS`).
 
+* `tonAddress` is the same idea for **TON swaps** (a TON address, `UQ...` or `EQ...`). Leave it empty for no fee on TON swaps. The fee is a jetton (or Toncoin) transfer paid for with about 0.05 TON of the user's gas, and it is only sent once STON.fi reports the swap as settled.
+
 ## How it works
 You enter an amount to **sell**. Slint takes `swapBps` of it as the fee and swaps the rest:
 

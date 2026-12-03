@@ -113,3 +113,29 @@ describe('live: swap quotes and calldata (Velora/ParaSwap), verified independent
     })
   }
 })
+
+import { assetInfo, simulate as stonSim, buildSwapMessage, verifySwapMessage, TON_NATIVE } from '../../src/core/providers/stonfi'
+import { WalletContractV4 } from '@ton/ton'
+import { Address as TonAddr } from '@ton/core'
+describe('live: STON.fi swap quotes and messages (TON), verified independently', () => {
+  const WETH = 'EQBTkLAhEteZCRgRe_xMs5ZE0bMrduYxKbyzGCpXXW8dRWOT', USDT = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs'
+  const user = WalletContractV4.create({ workchain: 0, publicKey: Buffer.alloc(32, 5) }).address.toString()
+  const walletOf = async (master: string) => { const r: any = await (await fetch(`https://tonapi.io/v2/blockchain/accounts/${master}/methods/get_wallet_address?args=${user}`)).json(); return TonAddr.parseRaw(r.decoded.jetton_wallet_address).toString() }
+  it('flags blacklisted / no-liquidity look-alike tokens and recognises the real ones', async () => {
+    expect((await assetInfo('EQAtsrzyAcFOYcnFZMonWzZ01Uif9b0Dl8cKu9H1P_YaO0N6')).blacklisted).toBe(true)
+    const w = await assetInfo(WETH); expect(w.symbol).toBe('WETH'); expect(w.decimals).toBe(18); expect(w.blacklisted).toBe(false)
+  })
+  it('jetton -> TON: the SDK message decodes to exactly the reviewed swap (own wallet, amount, router, minimum, receiver)', { timeout: 120000, retry: 2 }, async () => {
+    const units = 10n ** 15n; const sim = await stonSim({ offer: WETH, ask: TON_NATIVE, units, slippageBps: 100 }); expect(BigInt(sim.askUnits)).toBeGreaterThan(0n)
+    const minAsk = (BigInt(sim.askUnits) * 9900n) / 10000n
+    const msg = await buildSwapMessage({ sim, mode: 'j2t', user, offer: WETH, ask: TON_NATIVE, units, minAsk, queryId: 12345n })
+    expect(verifySwapMessage(msg, { mode: 'j2t', user, router: sim.router.address, routerPtonWallet: sim.router.ptonWalletAddress, offerUnits: units, minAsk, userOfferWallet: await walletOf(WETH), maxValue: 1_000_000_000n })).toEqual([])
+    expect(verifySwapMessage(msg, { mode: 'j2t', user, router: sim.router.address, routerPtonWallet: sim.router.ptonWalletAddress, offerUnits: units + 1n, minAsk, userOfferWallet: await walletOf(WETH), maxValue: 1_000_000_000n }).join()).toMatch(/amount/)
+  })
+  it('TON -> jetton: targets the router proxy wallet and attaches the sold amount plus gas', { timeout: 120000, retry: 2 }, async () => {
+    const units = 2_000_000_000n; const sim = await stonSim({ offer: TON_NATIVE, ask: USDT, units, slippageBps: 100 })
+    const minAsk = (BigInt(sim.askUnits) * 9900n) / 10000n
+    const msg = await buildSwapMessage({ sim, mode: 't2j', user, offer: TON_NATIVE, ask: USDT, units, minAsk, queryId: 7n })
+    expect(verifySwapMessage(msg, { mode: 't2j', user, router: sim.router.address, routerPtonWallet: sim.router.ptonWalletAddress, offerUnits: units, minAsk, maxValue: units + 1_000_000_000n })).toEqual([])
+  })
+})

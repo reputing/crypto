@@ -5,7 +5,8 @@ import { WalletService } from './service'
 import { PortfolioService } from './portfolio'
 import { ActivityService } from './activity'
 import { SendService } from './send'
-import { SwapService } from './swap'
+import { SwapService, SwapFacade } from './swap'
+import { TonSwapService } from './tonswap'
 import { UpdaterService, type UpdaterPort } from './updater'
 import { NotifyService } from './notify'
 import { RiskService } from './risk'
@@ -35,7 +36,7 @@ const portfolio = new PortfolioService(state, prices, safeAccounts, safeCustom)
 const clientFor = (net: string) => makeClient(evmChainOf(net))
 const activity = new ActivityService(state, safeAccounts, clientFor, safeCustom)
 const send = new SendService(svc, activity, clientFor, safeCustom)
-const swap = new SwapService(svc, activity, clientFor, safeCustom)
+const swap = new SwapFacade(new SwapService(svc, activity, clientFor, safeCustom), new TonSwapService(svc, activity))
 const risk = new RiskService(state)
 const updatesPossible = app.isPackaged && preview === 'off' && !process.env.PORTABLE_EXECUTABLE_DIR
 let updaterPort: UpdaterPort | null = null

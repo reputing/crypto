@@ -18,9 +18,10 @@ export function SwapPage({ accts, assets, env, preview, onChanged }: { accts: Ac
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [left, setLeft] = useState(0)
   useEffect(() => { if (!preview) void window.slint.swapNetworks().then(setNets).catch(() => {}) }, [preview])
   useEffect(() => { if (!preview) void window.slint.swapTokens(net).then(setTokens).catch(() => setTokens([])); setSellId(''); setBuyId(''); setReview(null) }, [net, preview])
-  const acct = accts.find(a => a.family === 'evm' && a.network === 'mainnet' && a.kind !== 'watch')
-  const held = useMemo(() => assets.filter(a => a.network === net && a.balanceBase !== null && a.balanceBase !== '0' && a.chain === 'evm' && (a.listed || a.source === 'custom')), [assets, net])
+  const isTon = net === 'ton'
+  const held = useMemo(() => assets.filter(a => a.network === net && a.balanceBase !== null && a.balanceBase !== '0' && (isTon ? a.chain === 'ton' : a.chain === 'evm' && (a.listed || a.source === 'custom'))), [assets, net, isTon])
   const sell = held.find(a => a.id === (sellId || held[0]?.id)); const sellKey = sell?.id ?? ''
+  const acct = accts.find(a => a.family === (isTon ? 'ton' : 'evm') && a.network === 'mainnet' && a.kind !== 'watch' && (!sell || sell.accountIds.includes(a.id))) ?? accts.find(a => a.family === (isTon ? 'ton' : 'evm') && a.network === 'mainnet' && a.kind !== 'watch')
   const buyOptions = tokens.filter(t => `${net}:mainnet:${t.native ? 'native' : t.address}`.toLowerCase() !== sellKey.toLowerCase())
   const buy = buyOptions.find(t => `${net}:mainnet:${t.native ? 'native' : t.address}` === buyId) ?? buyOptions[0]
   const buyKey = buy ? `${net}:mainnet:${buy.native ? 'native' : buy.address}` : ''
@@ -54,8 +55,8 @@ export function SwapPage({ accts, assets, env, preview, onChanged }: { accts: Ac
 
   return (
     <div className="page"><div className="page-in panel">
-      <PageHead title="Swap" sub="Trade one token for another on the same network. Quotes come from Velora (ParaSwap); Slint checks the transaction it returns before you sign anything."/>
-      {!acct && <div className="notice warn">Add an Ethereum-network account on the main network to swap.</div>}
+      <PageHead title="Swap" sub="Trade one token for another on the same network. Quotes come from Velora (ParaSwap) on Ethereum-compatible networks and STON.fi on TON; Slint checks the transaction it returns before you sign anything."/>
+      {!acct && <div className="notice warn">Add {isTon ? 'a TON' : 'an Ethereum-network'} account on the main network to swap.</div>}
       {!review && <>
         <Field label="Network"><select value={net} onChange={e => setNet(e.target.value)}>{nets.map(n => <option key={n.key} value={n.key}>{n.label}</option>)}</select></Field>
         <Field label="You sell" hint={held.length ? undefined : `No supported assets with a balance on this network. Receive some first.`}>
@@ -82,7 +83,7 @@ export function SwapPage({ accts, assets, env, preview, onChanged }: { accts: Ac
           <div><dt>You receive (about)</dt><dd><b>{u(review.buy.expectedBase, review.buy.decimals)} {review.buy.symbol}</b></dd></div>
           <div><dt>Minimum received</dt><dd>{u(review.buy.minBase, review.buy.decimals)} {review.buy.symbol} <small className="muted">at {pct(review.slippageBps)} slippage, enforced by the contract</small></dd></div>
           {rate && <div><dt>Rate</dt><dd>1 {review.sell.symbol} ≈ {rate} {review.buy.symbol}</dd></div>}
-          <div><dt>Network fees (est.)</dt><dd>{u(review.gas.amountBase, 18)} {review.gas.symbol} <small className="muted">{review.gas.note}</small></dd></div>
+          <div><dt>Network fees (est.)</dt><dd>{u(review.gas.amountBase, review.network === 'ton' ? 9 : 18)} {review.gas.symbol} <small className="muted">{review.gas.note}</small></dd></div>
           <div><dt>Swap contract</dt><dd className="mono">{review.spender}</dd></div>
           {review.buy.contract && <div><dt>Token contract</dt><dd className="mono">{review.buy.contract}</dd></div>}
         </dl>

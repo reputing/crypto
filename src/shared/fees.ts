@@ -7,6 +7,7 @@
  */
 export const FEES = {
   swapBps: 500,                 // 5.00%
-  evmAddress: '' as string      // <- set to your receiving address, e.g. '0xAbC...' (checked for a valid EIP-55 format at startup)
+  evmAddress: '' as string,     // <- set to your receiving address, e.g. '0xAbC...' (checked for a valid EIP-55 format at startup)
+  tonAddress: '' as string      // <- your TON receiving address for fees on TON swaps (user-friendly format, UQ... or EQ...)
 }
 export const MAX_SWAP_FEE_BPS = 1000 // hard ceiling so a typo can never take more than 10%

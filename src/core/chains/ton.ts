@@ -25,6 +25,7 @@ export interface TonSend {
   variant: TonVariant; env: 'mainnet' | 'testnet'; publicKey: Uint8Array; secretKey: Uint8Array; seqno: number
   to: string; amount: bigint; max?: boolean; comment?: string
   jetton?: { walletAddress: string; forwardTon?: bigint }   // our jetton wallet for this token
+  raw?: { to: string; value: bigint; body: Cell; bounce?: boolean }   // an already-built message (e.g. a DEX swap) instead of a simple transfer
   validForSeconds?: number; now?: number
 }
 export interface TonBuilt { boc: string; messageHash: string; from: string; to: string; attachedTon: bigint; mode: number; bounce: boolean; seqno: number; validUntil: number }
@@ -36,16 +37,17 @@ export function jettonBody(amount: bigint, dest: Address, responseTo: Address, f
 }
 
 export function buildTonTransfer(t: TonSend): TonBuilt {
-  if (t.amount <= 0n && !t.max) throw new TonError('Amount must be greater than zero')
-  const dest = parseDest(t.to, t.env)
+  if (!t.raw && t.amount <= 0n && !t.max) throw new TonError('Amount must be greater than zero')
+  const dest = t.raw ? null : parseDest(t.to, t.env)
   const wallet = walletFor(t.variant, t.publicKey, t.env)
   const validUntil = Math.floor((t.now ?? Date.now()) / 1000) + (t.validForSeconds ?? 180)
   let body: Cell | undefined, to: Address, value: bigint, bounce: boolean, mode = SendMode.PAY_GAS_SEPARATELY | SendMode.IGNORE_ERRORS
-  if (t.jetton) {
+  if (t.raw) { to = Address.parse(t.raw.to); value = t.raw.value; bounce = t.raw.bounce ?? true; body = t.raw.body }
+  else if (t.jetton) {
     to = Address.parse(t.jetton.walletAddress); value = JETTON_GAS; bounce = true
-    body = jettonBody(t.amount, dest.address, wallet.address, t.jetton.forwardTon ?? 1n, t.comment)
+    body = jettonBody(t.amount, dest!.address, wallet.address, t.jetton.forwardTon ?? 1n, t.comment)
   } else {
-    to = dest.address; bounce = dest.isBounceable
+    to = dest!.address; bounce = dest!.isBounceable
     if (t.max) { value = 0n; mode = SendMode.CARRY_ALL_REMAINING_BALANCE } else value = t.amount
     if (t.comment) body = beginCell().storeUint(0, 32).storeStringTail(t.comment).endCell()
   }

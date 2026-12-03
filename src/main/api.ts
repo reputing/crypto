@@ -5,7 +5,7 @@ import type { WalletService } from './service'
 import type { PortfolioService } from './portfolio'
 import type { ActivityService } from './activity'
 import type { SendService } from './send'
-import type { SwapService } from './swap'
+import type { SwapFacade } from './swap'
 import type { UpdaterService } from './updater'
 import type { DappService } from './dapp'
 import type { Bridge } from './bridge'
@@ -20,7 +20,7 @@ const Fam = z.enum(['bitcoin', 'litecoin', 'evm', 'solana', 'ton'])
 const Str = (max = 200) => z.string().max(max)
 
 export interface ApiDeps {
-  svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapService; updater: UpdaterService; version: string; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
+  svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapFacade; updater: UpdaterService; version: string; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
   files: FilesPort; applyRpc: () => void; risk: RiskService
   win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void
 }
