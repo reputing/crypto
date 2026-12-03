@@ -15,7 +15,11 @@
     "start": "electron-vite preview",
     "package": "npm run build && electron-builder --dir",
     "dist": "npm run build && electron-builder --publish never",
-    "test:e2e": "npm run build && xvfb-run -a node e2e/smoke.mjs"
+    "test:e2e": "npm run build && xvfb-run -a node e2e/app.mjs",
+    "verify:tokens": "esbuild src/core/tokens.ts --format=esm --outfile=out/verify/tokens.mjs --log-level=error && node scripts/verify-tokens.mjs",
+    "test:live": "vitest run --config vitest.live.config.ts",
+    "preview:ui": "npm run build && SLINT_PREVIEW=on electron .",
+    "test:all": "npm test && npm run test:live && npm run verify:tokens && npm run test:e2e"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -26,12 +30,14 @@
     "electron": "^45.6.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "esbuild": "^0.28.2",
     "playwright": "^1.65.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@fontsource-variable/nunito-sans": "^5.3.0",
     "@fontsource/darumadrop-one": "^5.3.0",
     "@fontsource/figtree": "^5.3.0",
     "@noble/ciphers": "^2.4.0",
@@ -43,6 +49,8 @@
     "@scure/bip39": "^2.4.0",
     "@scure/btc-signer": "^2.4.1",
     "@solana/web3.js": "^3.2.1",
+    "ccxt": "^4.5.95",
+    "lucide-react": "^1.86.0",
     "micro-key-producer": "^0.10.2",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

@@ -1,42 +1,55 @@
 # Slint
 
-Self-custodial desktop wallet (Electron + React + TypeScript) with its own Kuro-flavoured identity.
-Standalone app: own appId (`rip.kuro.slint`), own storage dir (`<appData>/slint-wallet`), own preload bridge.
+Self-custodial desktop wallet (Electron + React + TypeScript) with a Kuro cotton-candy glass identity.
+Standalone app: appId `rip.kuro.slint`, storage `<appData>/slint-wallet`, own preload bridge, no remote content.
+
+![portfolio](docs/screenshots/01-portfolio-blackberry-1164x759.png)
 
 ## Commands
 ```bash
 npm install
-npm test            # unit tests (vectors, vault, service)
-npm run dev         # run in development
-npm run build       # bundle main/preload/renderer into out/
-npm run package     # unpacked build for this OS into dist/
-npm run dist        # installers for this OS (AppImage/deb, dmg, nsis)
-npm run test:e2e    # drives the built Electron app (needs xvfb on headless Linux)
+npm run dev            # development
+npm run build          # bundle main / preload / renderer into out/
+npm run preview:ui     # launch the isolated design-preview fixture (separate storage, wallet ops disabled)
+npm test               # unit tests (vectors, vault, send service, price provider)
+npm run test:live      # REAL-network tests (public RPCs, ccxt exchanges). Separate from mocked tests
+npm run verify:tokens  # checks every registry token address + decimals on live chains
+npm run test:e2e       # drives the built Electron app (needs xvfb on headless Linux)
+npm run test:all       # everything above
+npm run package        # unpacked build for this OS into dist/
+npm run dist           # installers for this OS (AppImage/deb, dmg, nsis)
 ```
-For a packaged build: `SLINT_BIN=dist/linux-unpacked/slint xvfb-run -a node e2e/smoke.mjs`.
+Run the e2e suite against a packaged build: `SLINT_BIN=dist/linux-unpacked/slint xvfb-run -a node e2e/app.mjs`.
+`.env.example` lists the (non-secret) development switches. Docs: [architecture + threat model](docs/ARCHITECTURE.md), [recovery](docs/RECOVERY.md), [providers](docs/PROVIDERS.md), [release checklist](docs/RELEASE_CHECKLIST.md).
 
-## Status (honest capability table)
-| Area | Implemented | Locally tested | Testnet verified |
-|---|---|---|---|
-| Encrypted vault (scrypt N=2^17 + XChaCha20-Poly1305, AAD-bound header, atomic writes, .bak fallback) | yes | yes | n/a |
-| Create (phrase + confirm words + password), import w/ BIP39 passphrase + address preview, unlock, lock, idle lock, OS lock/suspend lock | yes | yes (unit + packaged e2e) | n/a |
-| Reveal phrase with fresh password, change password, forgot-password recovery into new vault (old vault kept aside) | yes | yes | n/a |
-| Address derivation BTC (BIP84), EVM (BIP44), Solana (SLIP-10) | yes | yes, public vectors | n/a |
-| Receive screen (QR + copy, network named) | yes | e2e | n/a |
-| Additional accounts, rename, reorder (service level), watch-only (service level, no UI yet) | partial | partial | n/a |
-| Balances, prices, activity, fees | **not yet** | - | - |
-| Send / sign / broadcast (BTC, EVM, SOL) | **not yet** | - | - |
-| Dapp connections (WalletConnect), swap, collectibles, contacts, hardware | **not yet** | - | - |
-| Installers on Windows/macOS, code signing, notarization, auto-update | **not yet** (config only) | - | - |
+## Capability table
+Legend: **L** locally tested (mocked/unit) · **N** tested against real public nodes/APIs (read-only unless stated) · **T** transaction broadcast verified on a testnet · **-** not implemented.
 
-## Architecture (short)
-- **Separate app.** kirari's desktop shell loads remote kuro.rip pages (profiles, chat, custom HTML), which must never share a context with a wallet bridge. Slint loads only its own bundled renderer (`file://`), with no remote content.
-- **Privileged process** (`src/main`): owns the vault and keys (`WalletService`). Every call re-checks session state; idle timer, OS lock and suspend lock live here, not in the renderer.
-- **Renderer**: sandboxed, contextIsolation, no Node, CSP (`connect-src 'none'` in packaged builds). Navigation, popups, webviews and permissions are denied.
-- **Bridge** (`src/preload`): fixed allow-list of typed calls; main validates the sender frame. No generic invoke, no filesystem, no "sign these bytes".
-- **Vault** (`src/core`): scrypt (N=2^17,r=8,p=1, 32-byte salt) + XChaCha20-Poly1305 (24-byte random nonce) via noble libraries; version/KDF params authenticated as AAD; write temp + fsync + verify-decrypt + rename; previous file kept as `.bak`; a read error never creates an empty wallet.
-- **Recovery** restores HD accounts only. Names, order, preferences and watch-only entries are inside the vault file and are not recoverable from the phrase alone.
+| Area | Implemented | Verified |
+|---|---|---|
+| Encrypted vault (scrypt + XChaCha20-Poly1305, AAD header, atomic writes, backup fallback) | yes | L, e2e |
+| Create (phrase + confirm words), import (+BIP39 passphrase, address preview), unlock, lock, idle lock, OS lock/suspend lock, reveal with fresh password, change password, recover into new vault | yes | L, e2e incl. restore on a fresh install and packaged build |
+| Derivation: BTC BIP84, EVM BIP44, Solana SLIP-10 | yes | L (public vectors) |
+| Balances: BTC, ETH, SOL + 31 verified ERC-20 / SPL / Token-2022 tokens (USDC, USDT, DAI, PYUSD, WBTC, ...), unverified SPL quarantined | yes | N |
+| Prices + 24h change + asset market history via ccxt (fallback chain), never zero when unknown | yes | L, N |
+| Portfolio value history | local snapshots recorded while the app is open (no fake history) | L, e2e |
+| Activity: Bitcoin + Solana chain history, local sends with hash reconcile | yes | N (Bitcoin parsing), L (reconcile) |
+| Ethereum incoming history | **-** (needs an indexer) | |
+| **Send ETH / ERC-20** (prepare -> frozen review -> single confirm -> sign -> broadcast -> reconcile) | yes | L (24 tests incl. duplicate confirm, expiry, stale nonce, lock, timeout), N (prepare + refusal on live Sepolia); **no real broadcast yet (needs a funded Sepolia account)** |
+| Send Bitcoin / Solana | **-** (dialog says so) | |
+| Dapps (WalletConnect), swap, collectibles, contacts, hardware wallets, biometric unlock, auto-update, signing/notarization | **-** | |
+| Packaging | Linux unpacked build launched and e2e-tested; installers for Windows/macOS not built here | |
 
-## Known gaps / what a compromised host can do
-A compromised OS can read process memory while unlocked and keylog the password. Biometric unlock is not implemented. No security audit has been done; do not use for substantial funds.
-Fonts (Figtree, Darumadrop One) and the Kuro bow wordmark are not yet bundled; the UI falls back to system fonts.
+## Design
+Built from the supplied reference at 1164x759: glass panels with a lifted rim that curves into a clasp, a hanging coin-purse charm, a measured balance-history chart, asset and activity rows. Fixture data for the preview reproduces its numbers and dates exactly; it is isolated from real wallets (`SLINT_PREVIEW`). Two themes (Blackberry satin, Cotton candy), an accent colour, glass blur/opacity, corner style, density, text size, motion, chart style, fiat currency, artwork toggles and a re-orderable, auto-hiding sidebar are all configurable on the Customize page.
+
+Screenshots (`docs/screenshots/`): `01`-`03` blackberry at 1164x759 / 1440x900 / 720x560, `04`-`05` cotton candy, `10`-`17` real-mode pages and dialogs from the test phrase.
+
+### Remaining visual differences from the reference
+* The reference's x-axis labels are spaced slightly inconsistently with its own line (about 21.5 px/day against 23 px/day for the data). Slint places labels at true positions, so labels differ by up to ~14 px at the far right.
+* The clasp and charm are hand-built vectors, close in silhouette and palette but not pixel-identical to the reference artwork.
+* Satin folds are a vector approximation; mean per-pixel difference against the reference is ~32/765 (almost all anti-aliased text and the chart stroke); panel body colours are within ~8 units.
+* Slint adds, where the reference has none: a refresh button (hidden in preview), a "Test network" pill on testnet, and a sidebar that appears only when you touch the left edge or press Ctrl+B.
+
+## Honest status
+Slint has not had an independent security audit. Do not use it for substantial funds until the items in the release checklist are done.

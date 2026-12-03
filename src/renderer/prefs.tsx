@@ -1,0 +1,54 @@
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { Currency, Env } from '../shared/types'
+
+export type RangeKey = '1D' | '7D' | '30D' | '90D' | '1Y'
+export interface Prefs {
+  theme: 'blackberry' | 'cotton'
+  accent: string            // '' = theme default
+  blur: number              // px
+  glass: number             // opacity multiplier
+  radius: 'sharp' | 'modest' | 'round'
+  density: 'comfortable' | 'compact'
+  fontScale: number
+  motion: 'full' | 'reduced'
+  clasp: boolean; charm: boolean; folds: number
+  sidebar: 'hidden' | 'rail' | 'expanded'
+  navOrder: string[]; navHidden: string[]
+  hideBalance: boolean
+  hiddenAssets: string[]
+  currency: Currency
+  env: Env
+  chartStyle: 'smooth' | 'straight' | 'steps'
+  chartFill: boolean
+  range: RangeKey
+}
+export const NAV_ITEMS = [
+  { id: 'portfolio', label: 'Portfolio' }, { id: 'assets', label: 'Assets' }, { id: 'activity', label: 'Activity' },
+  { id: 'accounts', label: 'Accounts' }, { id: 'customize', label: 'Customize' }, { id: 'settings', label: 'Security' }
+] as const
+export const DEFAULTS: Prefs = {
+  theme: 'blackberry', accent: '', blur: 14, glass: 1, radius: 'modest', density: 'comfortable', fontScale: 1, motion: 'full',
+  clasp: true, charm: true, folds: 1, sidebar: 'hidden', navOrder: NAV_ITEMS.map(n => n.id), navHidden: [], hideBalance: false, hiddenAssets: [],
+  currency: 'USD', env: 'mainnet', chartStyle: 'smooth', chartFill: true, range: '30D'
+}
+const KEY = 'slint.prefs.v1'
+const load = (): Prefs => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return DEFAULTS } }
+
+export const ACCENTS = ['', '#ff8fc8', '#c59bff', '#8fd3ff', '#ffb38f', '#8fe3c0']
+
+const Ctx = createContext<{ p: Prefs; set: (patch: Partial<Prefs>) => void; reset: () => void }>(null as any)
+export const usePrefs = () => useContext(Ctx)
+
+export function PrefsProvider({ children, fixed }: { children: ReactNode; fixed?: Partial<Prefs> }) {
+  const [p, setP] = useState<Prefs>(() => ({ ...load(), ...fixed }))
+  useEffect(() => {
+    const r = document.documentElement
+    r.dataset.theme = p.theme; r.dataset.density = p.density; r.dataset.radius = p.radius; r.dataset.motion = p.motion
+    r.style.setProperty('--blur', `${p.blur}px`); r.style.setProperty('--glass-k', String(p.glass))
+    r.style.setProperty('--font-scale', String(p.fontScale)); r.style.setProperty('--folds', String(p.folds))
+    if (p.accent) r.style.setProperty('--accent-user', p.accent); else r.style.removeProperty('--accent-user')
+    try { localStorage.setItem(KEY, JSON.stringify(p)) } catch { /* storage unavailable */ }
+  }, [p])
+  const v = useMemo(() => ({ p, set: (patch: Partial<Prefs>) => setP(x => ({ ...x, ...patch })), reset: () => setP({ ...DEFAULTS, ...fixed }) }), [p, fixed])
+  return <Ctx.Provider value={v}>{children}</Ctx.Provider>
+}

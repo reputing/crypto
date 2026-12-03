@@ -1,0 +1,70 @@
+import { z } from 'zod'
+import type { BrowserWindow } from 'electron'
+import type { Channel } from './ipc'
+import type { WalletService } from './service'
+import type { PortfolioService } from './portfolio'
+import type { ActivityService } from './activity'
+import type { SendService } from './send'
+import { validateAddress } from '../core/address'
+import { EXPLORER } from '../core/providers/chains'
+
+const Env = z.enum(['mainnet', 'testnet'])
+const Cur = z.enum(['USD', 'EUR', 'GBP'])
+const Fam = z.enum(['bitcoin', 'evm', 'solana'])
+const Str = (max = 200) => z.string().max(max)
+
+export interface ApiDeps {
+  svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService
+  win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void
+}
+type Handler = (...a: unknown[]) => unknown | Promise<unknown>
+
+const EXPLORER_HOSTS = new Set(Object.values(EXPLORER).flatMap(m => Object.values(m)).map(u => new URL(u).host))
+
+/** Every handler validates its arguments. In preview mode nothing that touches a wallet is reachable. */
+export function buildApi(d: ApiDeps): Record<Channel, Handler> {
+  const { svc } = d
+  const w = <A extends z.ZodTypeAny>(schema: A, fn: (a: z.infer<A>) => unknown): Handler => (...args) => {
+    if (d.preview !== 'off') throw new Error('PREVIEW_MODE: wallet operations are disabled in preview')
+    return fn(schema.parse(args))
+  }
+  const none = z.tuple([])
+  return {
+    appInfo: () => ({ preview: d.preview, platform: process.platform }),
+    status: w(none, () => svc.status()),
+    beginCreate: w(z.tuple([z.union([z.literal(12), z.literal(24)])]), ([n]) => svc.beginCreate(n)),
+    finishCreate: w(z.tuple([Str(256), z.record(z.string(), Str(20)), Str(40).optional()]), ([pw, c, n]) => svc.finishCreate(pw, c as Record<number, string>, n)),
+    previewImport: w(z.tuple([Str(600), Str(256)]), ([m, p]) => svc.previewImport(m, p)),
+    finishImport: w(z.tuple([Str(600), Str(256), Str(256), Str(40).optional()]), ([m, p, pw, n]) => svc.finishImport(m, p, pw, n)),
+    unlock: w(z.tuple([Str(256)]), ([pw]) => svc.unlock(pw)),
+    lock: w(none, () => { svc.lock() }),
+    accounts: w(none, () => svc.accounts()),
+    addAccount: w(z.tuple([Fam, Env, Str(40).optional()]), ([f, n, name]) => svc.addAccount(f, n, name)),
+    rename: w(z.tuple([Str(64), Str(40)]), ([id, n]) => svc.rename(id, n)),
+    reorder: w(z.tuple([z.array(Str(64)).max(500)]), ([ids]) => svc.reorder(ids)),
+    addWatch: w(z.tuple([Fam, Env, Str(120), Str(40)]), ([f, n, a, name]) => {
+      if (!validateAddress(f, n, a)) throw new Error('That is not a valid address for this network')
+      return svc.addWatch(f, n, a.trim(), name)
+    }),
+    reveal: w(z.tuple([Str(256)]), ([pw]) => svc.reveal(pw)),
+    changePassword: w(z.tuple([Str(256), Str(256)]), ([o, n]) => svc.changePassword(o, n)),
+    setIdleMinutes: w(z.tuple([z.number()]), ([m]) => svc.setIdleMinutes(m)),
+    portfolio: w(z.tuple([Env, Cur, z.boolean().optional()]), async ([e, c, f]) => { svc.accounts(); return d.portfolio.portfolio(e, c, f) }),
+    history: w(z.tuple([Env, Cur, z.number(), z.number()]), ([e, c, a, b]) => { svc.accounts(); return d.portfolio.history(e, c, a, b) }),
+    marketHistory: w(z.tuple([Str(12).regex(/^[A-Za-z0-9]+$/), Cur, z.number().int().min(1).max(730)]), ([t, c, days]) => { svc.accounts(); return d.portfolio.marketHistory(t.toUpperCase(), c, days) }),
+    activity: w(z.tuple([Env]), async ([e]) => { svc.accounts(); return d.activity.list(e) }),
+    reconcile: w(none, async () => { svc.accounts(); await d.activity.reconcile(); return true }),
+    prepareSend: w(z.tuple([z.object({ accountId: Str(64), assetId: Str(120), to: Str(120), amount: Str(40) })]), ([p]) => d.send.prepare(p)),
+    confirmSend: w(z.tuple([Str(64)]), ([id]) => d.send.confirm(id)),
+    cancelSend: w(z.tuple([Str(64)]), ([id]) => { d.send.cancel(id) }),
+    winMinimize: () => { d.win()?.minimize() },
+    winToggleMaximize: () => { const x = d.win(); if (!x) return false; if (x.isMaximized()) x.unmaximize(); else x.maximize(); return x.isMaximized() },
+    winClose: () => { d.win()?.close() },
+    openExplorer: (...a) => {
+      const [u] = z.tuple([Str(300)]).parse(a)
+      const url = new URL(u)
+      if (url.protocol !== 'https:' || !EXPLORER_HOSTS.has(url.host)) throw new Error('Blocked: not a known block explorer')
+      d.openExternal(url.toString())
+    }
+  }
+}
