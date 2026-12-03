@@ -7,12 +7,13 @@ import { ActivityService } from './activity'
 import { SendService } from './send'
 import { SwapService, SwapFacade } from './swap'
 import { TonSwapService } from './tonswap'
-import { TradeService } from './trades'
 import { UpdaterService, type UpdaterPort } from './updater'
 import { NotifyService } from './notify'
 import { RiskService } from './risk'
 import { PanicService } from './panic'
 import { SendGate } from './limits'
+import { SubWalletService } from './subwallets'
+import { WatchService } from './watch'
 import { buildApi } from './api'
 import type { FilesPort } from './extra-api'
 import { CHANNELS } from './ipc'
@@ -40,13 +41,14 @@ const clientFor = (net: string) => makeClient(evmChainOf(net))
 const activity = new ActivityService(state, safeAccounts, clientFor, safeCustom)
 const gate = new SendGate(svc, async r => portfolio.usdValue(r.network, r.contract, r.amountBase, r.decimals), () => Date.now())
 const send = new SendService(svc, activity, clientFor, safeCustom, () => Date.now(), undefined, gate)
+const sub = new SubWalletService(svc, portfolio, send)
+const watch = new WatchService(state, prices)
 const panic = new PanicService(state, {
   lock: () => svc.lock(), clearClipboard: () => clipboard.clear(),
   hide: () => { if (win && !win.isDestroyed()) win.minimize() },
   register: (a, cb) => { try { return globalShortcut.register(a, cb) } catch { return false } }, unregister: a => globalShortcut.unregister(a)
 })
 const swap = new SwapFacade(new SwapService(svc, activity, clientFor, safeCustom), new TonSwapService(svc, activity))
-const trades = new TradeService(svc, state)
 const risk = new RiskService(state)
 const updatesPossible = app.isPackaged && preview === 'off' && !process.env.PORTABLE_EXECUTABLE_DIR
 let updaterPort: UpdaterPort | null = null
@@ -113,7 +115,7 @@ app.whenReady().then(() => {
     cb({ responseHeaders: { ...d.responseHeaders, ...(isDev ? {} : { 'Content-Security-Policy': [CSP] }) } }))
 
   const applyRpc = () => { try { setCustomRpc(svc.rpcOverrides()) } catch { setCustomRpc({}) } }
-  const api = buildApi({ svc, portfolio, activity, send, swap, updater, trades, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u) })
+  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, sub, watch, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u) })
   for (const ch of CHANNELS) {
     ipcMain.handle(`slint:${ch}`, async (e, ...args: unknown[]) => {
       if (!trustedSender(e)) throw new Error('Untrusted sender')
@@ -130,7 +132,7 @@ app.whenReady().then(() => {
   dapp.onPending = () => win?.webContents.send('slint:dapp')
   dapp.onNeedAttention = () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } }
   if (bridge) { bridge.onStatus = () => win?.webContents.send('slint:dapp'); void bridge.start().catch(e => console.error('bridge:', e.message)) }
-  if (preview === 'off') panic.start()
+  if (preview === 'off') { panic.start(); watch.start(); watch.onFire = (a, p) => { if (Notification.isSupported()) new Notification({ title: `${a.ticker} price alert`, body: `${a.ticker} is ${a.dir} $${a.price.toLocaleString('en-US')} (now about $${p.toLocaleString('en-US', { maximumFractionDigits: 6 })}).`, silent: false }).show() } }
   gate.onHeld = h => { win?.webContents.send('slint:held', h); if (Notification.isSupported()) { const n = new Notification({ title: 'A large send is on hold', body: `${h.label}. If this was not you, open Slint and cancel it under Security.`, silent: false }); n.on('click', () => { win?.show(); win?.focus() }); n.show() } }
   powerMonitor.on('lock-screen', () => svc.lock())
   powerMonitor.on('suspend', () => svc.lock())

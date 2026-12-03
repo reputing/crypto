@@ -1,13 +1,14 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Channel } from '../main/ipc'
 import type { UpdateState } from '../main/updater'
-import type { ActivityView, Currency, Env, HeldSend, HistoryView, PortfolioView, SecuritySettings, SendReview, SwapReview, SwapStatus, SwapToken } from '../shared/types'
+import type { ActivityView, Currency, Env, HeldSend, HistoryView, PortfolioView, SecuritySettings, SubPlan, SubResult, SubView, SendReview, SwapReview, SwapStatus, SwapToken } from '../shared/types'
 export interface IncomingEvent { risk?: RiskRating; assetId: string; network: string; networkLabel: string; symbol: string; name: string; amount: string; unverified: boolean; title: string; body: string }
 export interface RiskRating { level: 'low' | 'medium' | 'high' | 'unknown'; reasons: string[]; good: string[]; sources: string[]; checkedAt: number }
 export interface Profile { name: string; avatar: { kind: 'preset'; id: string } | { kind: 'image'; dataUrl: string } }
 export interface Contact { id: string; name: string; family: string; network: Env; address: string; note?: string }
 export interface CustomToken { net: string; address: string; symbol: string; name: string; decimals: number }
 
+export interface WatchState { watchlist: string[]; alerts: { id: string; ticker: string; dir: 'above' | 'below'; price: number; createdAt: number; firedAt?: number; firedPrice?: number }[] }
 const call = async <T = any>(ch: Channel, ...a: unknown[]): Promise<T> => {
   const r = await ipcRenderer.invoke(`slint:${ch}`, ...a)
   if (!r.ok) throw new Error(r.error)
@@ -71,12 +72,6 @@ const api = {
   prepareReplace: (hash: string, mode: 'speedup' | 'cancel') => call<SendReview>('prepareReplace', hash, mode),
   confirmSend: (id: string) => call<{ hash: string; explorerUrl: string }>('confirmSend', id),
   cancelSend: (id: string) => call('cancelSend', id),
-  tradeList: () => call<any[]>('tradeList'),
-  tradeCreate: (p: { item: { kind: string; ref: string; network?: string; tokenId?: string; label: string }; price: { network: string; asset: string; symbol: string; decimals: number; amountBase: string }; itemWallet: string; payTo: string; note?: string }) => call<any>('tradeCreate', p),
-  tradeImport: (code: string) => call<any>('tradeImport', code),
-  tradeUpdate: (id: string, p: { buyer?: { receiveWallet: string; payFrom: string }; paymentTx?: string }) => call<any>('tradeUpdate', id, p),
-  tradeCheck: (id: string) => call<any>('tradeCheck', id),
-  tradeDelete: (id: string) => call<any[]>('tradeDelete', id),
   updateGet: () => call<UpdateState>('updateGet'),
   updateCheck: () => call<UpdateState>('updateCheck'),
   updateDownload: () => call<UpdateState>('updateDownload'),
@@ -105,6 +100,17 @@ const api = {
   panicGet: () => call<{ key: string | null }>('panicGet'),
   panicSet: (key: string) => call<{ key: string | null }>('panicSet', key),
   panicNow: () => call('panicNow'),
+  subList: () => call<SubPlan[]>('subList'),
+  subSave: (p: Omit<SubPlan, 'id'> & { id?: string }) => call<SubPlan[]>('subSave', p),
+  subDelete: (id: string) => call<SubPlan[]>('subDelete', id),
+  subView: (id: string) => call<SubView>('subView', id),
+  subRun: (id: string, mode: 'topup' | 'collect') => call<SubResult[]>('subRun', id, mode),
+  watchGet: () => call<WatchState>('watchGet'),
+  watchAdd: (t: string) => call<WatchState>('watchAdd', t),
+  watchDrop: (t: string) => call<WatchState>('watchDrop', t),
+  alertAdd: (t: string, dir: 'above' | 'below', price: number) => call<WatchState>('alertAdd', t, dir, price),
+  alertDrop: (id: string) => call<WatchState>('alertDrop', id),
+  watchQuotes: (t: string[], c: Currency) => call<{ quotes: Record<string, { price: number; change24hPct: number | null }>; missing: string[] }>('watchQuotes', t, c),
   shopInfo: () => call<{ countries: Record<string, string>; earns: boolean }>('shopInfo'),
   shopOpen: (section: string, country: string) => call('shopOpen', section, country),
   winMinimize: () => call('winMinimize'),

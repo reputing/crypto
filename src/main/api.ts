@@ -7,11 +7,12 @@ import type { ActivityService } from './activity'
 import type { SendService } from './send'
 import type { SwapFacade } from './swap'
 import type { UpdaterService } from './updater'
-import type { TradeService } from './trades'
 import type { DappService } from './dapp'
 import type { Bridge } from './bridge'
 import type { RiskService } from './risk'
 import type { PanicService } from './panic'
+import type { SubWalletService } from './subwallets'
+import type { WatchService } from './watch'
 import { buildExtraApi, type FilesPort } from './extra-api'
 import { validateAddress } from '../core/address'
 import { NETS } from '../core/networks'
@@ -24,8 +25,8 @@ const Fam = z.enum(['bitcoin', 'litecoin', 'evm', 'solana', 'ton'])
 const Str = (max = 200) => z.string().max(max)
 
 export interface ApiDeps {
-  svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapFacade; updater: UpdaterService; trades: TradeService; version: string; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
-  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService
+  svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapFacade; updater: UpdaterService; version: string; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
+  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; watch: WatchService
   win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void
 }
 type Handler = (...a: unknown[]) => unknown | Promise<unknown>
@@ -85,6 +86,17 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     dappPending: w(none, () => { svc.accounts(); return d.dapp.pendingViews() }),
     dappApprove: w(z.tuple([Str(64), z.object({ accountId: Str(64).optional(), env: Env.optional() }).optional()]), async ([id, o]) => { svc.accounts(); await d.dapp.approve(id, o); return true }),
     dappReject: w(z.tuple([Str(64)]), ([id]) => { d.dapp.rejectPending(id) }),
+    subList: w(none, () => svc.subPlans()),
+    subSave: w(z.tuple([z.object({ id: Str(64).optional(), name: Str(40), mainId: Str(64), assetId: Str(160), children: z.array(z.object({ accountId: Str(64), target: Str(40) })).max(30) })]), ([p]) => svc.saveSubPlan(p)),
+    subDelete: w(z.tuple([Str(64)]), ([id]) => svc.deleteSubPlan(id)),
+    subView: w(z.tuple([Str(64)]), ([id]) => d.sub.view(id)),
+    subRun: w(z.tuple([Str(64), z.enum(['topup', 'collect'])]), ([id, m]) => d.sub.run(id, m)),
+    watchGet: w(none, () => d.watch.get()),
+    watchAdd: w(z.tuple([Str(12)]), ([t]) => d.watch.addWatch(t)),
+    watchDrop: w(z.tuple([Str(12)]), ([t]) => d.watch.removeWatch(t)),
+    alertAdd: w(z.tuple([Str(12), z.enum(['above', 'below']), z.number()]), ([t, dir, p]) => d.watch.addAlert(t, dir, p)),
+    alertDrop: w(z.tuple([Str(64)]), ([id]) => d.watch.removeAlert(id)),
+    watchQuotes: w(z.tuple([z.array(Str(12)).max(60), Cur]), ([t, c]) => d.watch.quotes(t, c)),
     securityGet: w(none, () => ({ ...svc.security(), preview: false })),
     securitySet: w(z.tuple([z.object({ sendLimit: z.object({ enabled: z.boolean(), usd: z.number(), delayMinutes: z.number() }) }), Str(256).optional()]), ([s, pw]) => svc.setSecurity(s, pw)),
     heldList: w(none, () => svc.held()),

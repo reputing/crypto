@@ -165,6 +165,15 @@ export class PortfolioService {
     return Number(formatUnits(BigInt(amountBase), decimals)) * q.price
   }
 
+  /** Last read balance of one address: native when `contract` is omitted. null = never read. */
+  balanceOf(netKey: string, address: string, contract?: string): bigint | null {
+    const e = this.entries.get(`${netKey}|${address}`); if (!e) return null
+    if (!contract) return BigInt(e.native)
+    const h = e.held.find(x => x.address.toLowerCase() === contract.toLowerCase()); return h ? BigInt(h.balance) : 0n
+  }
+  /** Re-read one network now (used before showing or running a sub-wallet plan, so amounts are not stale). */
+  async refreshNet(env: Env, netKey: string) { await this.refresh(env, netKey); this.persist() }
+
   /** Instant view from disk (no network). Used at startup so balances show immediately, flagged as last known. */
   cached(env: Env, currency: Currency): PortfolioView { const v = this.assemble(env, currency, true); for (const a of v.assets) { a.stale = true } for (const n of Object.values(v.nets)) if (n.status === 'ok') n.status = 'stale'; v.complete = false; return v }
 

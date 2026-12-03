@@ -11,7 +11,7 @@ import { VaultStore } from '../core/vaultStore'
 import { VaultError } from '../core/vault'
 import { deriveAccount, derivePrivateKey, isValidMnemonic, newMnemonic, normalizeMnemonic, seedFrom, tonAddress, tonKeyPair, utxoKey, utxoNetwork, type ChainFamily, type Network, type TonVariant } from '../core/wallet'
 import { NET_BY_KEY } from '../core/networks'
-import { DEFAULT_SECURITY, type HeldSend, type SecuritySettings } from '../shared/types'
+import { DEFAULT_SECURITY, type HeldSend, type SecuritySettings, type SubPlan } from '../shared/types'
 
 export interface AccountMeta {
   id: string; name: string; family: ChainFamily; network: Network
@@ -25,7 +25,7 @@ export interface CustomToken { net: string; address: string; symbol: string; nam
 interface VaultPayload {
   schema: 2; vaultId: string; vaultName: string; mnemonic: string; passphrase: string
   accounts: AccountMeta[]; imports: ImportedSecret[]; profile: Profile; contacts: Contact[]; customTokens: CustomToken[]; rpc: Record<string, string>
-  security?: SecuritySettings; held?: HeldSend[]
+  security?: SecuritySettings; held?: HeldSend[]; subs?: SubPlan[]
 }
 
 const MIN_PW = 10
@@ -100,7 +100,7 @@ export class WalletService {
   }
   /** Brings vaults created by older versions up to date (new chains, new fields) without touching existing accounts. */
   private normalize(p: VaultPayload, seed: Uint8Array): VaultPayload {
-    p.schema = 2; p.imports ??= []; p.contacts ??= []; p.customTokens ??= []; p.rpc ??= {}; p.held ??= []
+    p.schema = 2; p.imports ??= []; p.contacts ??= []; p.customTokens ??= []; p.rpc ??= {}; p.held ??= []; p.subs ??= []
     p.profile ??= { name: '', avatar: { kind: 'preset', id: 'cat' } }
     for (const f of ALL_FAMILIES) for (const n of ['mainnet', 'testnet'] as Network[])
       if (!p.accounts.some(a => a.family === f && a.network === n && a.kind === 'hd')) p.accounts.push(this.mkAccount(seed, f, n, 0, acctName(f, n, 0)))
@@ -263,6 +263,27 @@ export class WalletService {
     this.save(); return this.accounts()
   }
   vaultId() { return this.need().payload.vaultId }
+
+  // ---- sub-wallets (plans only; moving funds goes through the normal send pipeline)
+  subPlans(): SubPlan[] { return JSON.parse(JSON.stringify(this.need().payload.subs ?? [])) }
+  saveSubPlan(p: Omit<SubPlan, 'id'> & { id?: string }): SubPlan[] {
+    const s = this.need(); const main = s.payload.accounts.find(a => a.id === p.mainId)
+    if (!main) throw new Error('Choose a main account'); if (main.kind === 'watch') throw new Error('The main account must be able to sign')
+    const name = p.name.trim().slice(0, 40); if (!name) throw new Error('Give the plan a name')
+    if (!p.children.length) throw new Error('Add at least one smaller wallet'); if (p.children.length > 30) throw new Error('At most 30 smaller wallets per plan')
+    const seen = new Set<string>()
+    for (const c of p.children) {
+      const a = s.payload.accounts.find(x => x.id === c.accountId); if (!a) throw new Error('Unknown account in the plan')
+      if (a.id === main.id) throw new Error('The main account cannot be one of its own smaller wallets')
+      if (a.family !== main.family || a.network !== main.network) throw new Error('Smaller wallets must be on the same chain and network as the main account')
+      if (seen.has(a.id)) throw new Error('A wallet is listed twice'); seen.add(a.id)
+      if (!/^\d+(\.\d+)?$/.test(c.target)) throw new Error('Targets must be plain numbers')
+    }
+    const rec: SubPlan = { id: p.id ?? randomUUID(), name, mainId: p.mainId, assetId: p.assetId.slice(0, 160), children: p.children.map(c => ({ accountId: c.accountId, target: c.target })) }
+    const subs = s.payload.subs ?? []; const i = subs.findIndex(x => x.id === rec.id); if (i >= 0) subs[i] = rec; else subs.push(rec)
+    s.payload.subs = subs; this.save(); return this.subPlans()
+  }
+  deleteSubPlan(id: string) { const s = this.need(); s.payload.subs = (s.payload.subs ?? []).filter(x => x.id !== id); this.save(); return this.subPlans() }
 
   // ---- security: spending limit + time delay. Lives inside the encrypted vault so it cannot be edited from outside the app.
   security(): SecuritySettings { const s = this.need().payload.security; return { sendLimit: { ...DEFAULT_SECURITY.sendLimit, ...(s?.sendLimit ?? {}) } } }

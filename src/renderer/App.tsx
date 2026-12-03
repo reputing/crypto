@@ -13,9 +13,9 @@ import { ConnectionsPage, DappApproval, usePending } from './dappui'
 import { Create, Import, Unlock, Welcome } from './auth'
 import { CoinsPage } from './coins'
 import { ShopPage } from './shop'
+import { SubWalletsPage, WatchPage } from './moneyui'
 import { AddressBookPage } from './settingsui'
 import { SwapPage } from './swap'
-import { TradesPage } from './trades'
 import { useHistory, useWalletData } from './data'
 import type { Acct } from './types'
 
@@ -106,8 +106,9 @@ function Wallet({ preview, clean, accts, setAccts, onLock }: { preview: boolean;
   else if (page === 'assets') main = <AssetsPage pf={d.pf} onOpen={g => setGroupKey(g.key)} onRefresh={() => void d.refresh(true)} preview={preview} networks={networks} onAdded={() => void d.refresh(true)} riskOn={riskOn} setRiskOn={setRiskOn}/>
   else if (page === 'coins') main = <CoinsPage accts={accts} env={p.env} preview={preview} onReceive={(a, m) => setDlg({ kind: 'receive', asset: a, members: m })}/>
   else if (page === 'shop') main = <ShopPage preview={preview}/>
+  else if (page === 'subwallets') main = <SubWalletsPage accts={accts} assets={assets} env={p.env} preview={preview} onChanged={() => void d.refresh(true)}/>
+  else if (page === 'watch') main = <WatchPage preview={preview}/>
   else if (page === 'swap') main = <SwapPage accts={accts} assets={assets} env={p.env} preview={preview} onChanged={() => void d.refresh(true)}/>
-  else if (page === 'trades') main = <TradesPage accts={accts} preview={preview}/>
   else if (page === 'activity') main = <ActivityPage act={d.act} onRefresh={() => void d.refresh(true)} preview={preview} utc={preview}/>
   else if (page === 'contacts') main = <AddressBookPage preview={preview} onSend={c => { const a = assets.find(x => x.chain === c.family && x.native && networks.find(n => n.key === x.network)?.env === c.network) ?? null; setDlg({ kind: 'send', asset: a, to: c.address }) }}/>
   else if (page === 'accounts') main = <AccountsPage accts={accts} setAccts={setAccts} env={p.env} preview={preview}/>

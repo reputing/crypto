@@ -89,6 +89,12 @@ export interface SendReview {
   released?: boolean
 }
 
+// ---- sub-wallets: a main account with smaller accounts that each keep a target balance of one asset
+export interface SubPlan { id: string; name: string; mainId: string; assetId: string; children: { accountId: string; target: string }[] }
+export interface SubLine { accountId: string; name: string; address: string; balanceBase: string | null; targetBase: string; deltaBase: string; action: 'topup' | 'ok' | 'over' | 'unknown' }
+export interface SubView { plan: SubPlan; symbol: string; decimals: number; main: { name: string; address: string; balanceBase: string | null }; lines: SubLine[]; networkLabel: string }
+export interface SubResult { accountId: string; name: string; ok: boolean; hash?: string; explorerUrl?: string; error?: string; skipped?: string }
+
 // ---- security (spending limits, time delay)
 export interface SecuritySettings { sendLimit: { enabled: boolean; usd: number; delayMinutes: number } }
 export const DEFAULT_SECURITY: SecuritySettings = { sendLimit: { enabled: false, usd: 1000, delayMinutes: 30 } }
