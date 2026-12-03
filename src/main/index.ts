@@ -6,6 +6,7 @@ import { PortfolioService } from './portfolio'
 import { ActivityService } from './activity'
 import { SendService } from './send'
 import { SwapService } from './swap'
+import { UpdaterService, type UpdaterPort } from './updater'
 import { NotifyService } from './notify'
 import { RiskService } from './risk'
 import { buildApi } from './api'
@@ -36,6 +37,11 @@ const activity = new ActivityService(state, safeAccounts, clientFor, safeCustom)
 const send = new SendService(svc, activity, clientFor, safeCustom)
 const swap = new SwapService(svc, activity, clientFor, safeCustom)
 const risk = new RiskService(state)
+const updatesPossible = app.isPackaged && preview === 'off' && !process.env.PORTABLE_EXECUTABLE_DIR
+let updaterPort: UpdaterPort | null = null
+if (updatesPossible) { try { // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { autoUpdater } = require('electron-updater'); autoUpdater.autoDownload = false; autoUpdater.autoInstallOnAppQuit = false; autoUpdater.allowDowngrade = false; autoUpdater.allowPrerelease = false; updaterPort = autoUpdater as UpdaterPort } catch { updaterPort = null } }
+const updater = new UpdaterService(state, app.getVersion(), updaterPort, s => win?.webContents.send('slint:update', s), app.isPackaged ? 'Automatic updates are not available for this build' : 'Updates are only available in the installed app')
 const notify = new NotifyService(state, portfolio, activity, risk)
 const rpc = (env: 'mainnet' | 'testnet', method: string, params: unknown[]) => evmClient(env === 'mainnet' ? 'ethereum' : 'sepolia').request({ method, params } as never)
 const dapp = new DappService(state, svc, activity, clientFor, rpc as never)
@@ -96,7 +102,7 @@ app.whenReady().then(() => {
     cb({ responseHeaders: { ...d.responseHeaders, ...(isDev ? {} : { 'Content-Security-Policy': [CSP] }) } }))
 
   const applyRpc = () => { try { setCustomRpc(svc.rpcOverrides()) } catch { setCustomRpc({}) } }
-  const api = buildApi({ svc, portfolio, activity, send, swap, dapp, bridge, extensionDir, files, applyRpc, risk, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u) })
+  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u) })
   for (const ch of CHANNELS) {
     ipcMain.handle(`slint:${ch}`, async (e, ...args: unknown[]) => {
       if (!trustedSender(e)) throw new Error('Untrusted sender')
@@ -116,6 +122,7 @@ app.whenReady().then(() => {
   powerMonitor.on('lock-screen', () => svc.lock())
   powerMonitor.on('suspend', () => svc.lock())
   createWindow()
+  updater.startupCheck()
 })
 app.on('window-all-closed', () => { svc.lock(); app.quit() })
 if (!app.requestSingleInstanceLock()) app.quit()

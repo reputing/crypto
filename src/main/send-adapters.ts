@@ -43,7 +43,7 @@ export const realPorts: Ports = {
 /** Thrown by broadcast() when the network definitely refused the transaction (it was not sent). */
 export class Rejected extends Error {}
 export type TxState = 'confirmed' | 'failed' | 'pending' | 'notfound'
-export interface Signed { hash: string; local: Omit<LocalTx, 'createdAt' | 'status'>; broadcast(): Promise<void>; lookup(): Promise<TxState> }
+export interface Signed { hash: string; local: Omit<LocalTx, 'createdAt' | 'status'>; broadcast(): Promise<void>; lookup(): Promise<TxState>; afterSent?: () => void }
 export interface PreparedTx { review: Omit<SendReview, 'id' | 'expiresAt'>; guard(): Promise<void>; sign(): Promise<Signed> }
 export type SendSpeed = 'slow' | 'normal' | 'fast'
 export interface PrepareParams { accountId: string; assetId: string; to: string; amount: string; speed?: SendSpeed; memo?: string }
@@ -321,6 +321,52 @@ export async function prepTon(c: Ctx, p: PrepareParams, acct: AccountMeta, n: Ne
         hash: built.messageHash, lookup: async () => { const r = await c.ports.tonMessage(n.key, built.messageHash); return r },
         broadcast: async () => { try { await c.ports.tonSendBoc(n.key, built.boc) } catch (e) { throw refusal(e) ?? e } },
         local: { hash: built.messageHash, accountId: acct.id, network: n.key, chain: 'ton', env: n.env, to: review.to, symbol, contract: token?.address, amountBase: amount.toString(), decimals, dp: token ? 4 : 8 }
+      }
+    }
+  }
+}
+
+// ================================================================= EVM speed-up / cancel (replace a pending transaction: same nonce, higher fee)
+export async function prepReplace(c: Ctx, acct: AccountMeta, n: NetDef, old: LocalTx, mode: 'speedup' | 'cancel', onReplaced: () => void): Promise<PreparedTx> {
+  if (n.family !== 'evm' || old.chain !== 'evm' || !old.params || old.nonce === undefined) throw new Error('This transaction cannot be replaced')
+  if (old.status !== 'pending' && old.status !== 'unknown') throw new Error('Only a pending transaction can be sped up or cancelled')
+  const client = c.clientFor(n.key); const chain = evmChainOf(n.key); const from = getAddress(acct.address)
+  const [mined, fees, bal] = await Promise.all([client.getTransactionCount({ address: from, blockTag: 'latest' }), client.estimateFeesPerGas(), client.getBalance({ address: from })])
+  if (mined > old.nonce) throw new Error('This transaction was already confirmed (or replaced). Nothing to do.')
+  const bump = (v: bigint) => (v * 120n + 99n) / 100n // nodes require at least +10%; we use +20%
+  const maxFeePerGas = [bump(BigInt(old.params.maxFeePerGas)), fees.maxFeePerGas ?? 0n].reduce((a, b) => (a > b ? a : b))
+  const maxPriorityFeePerGas = [bump(BigInt(old.params.maxPriorityFeePerGas) || 1n), fees.maxPriorityFeePerGas ?? 0n].reduce((a, b) => (a > b ? a : b))
+  const tx: UnsignedEvm = mode === 'cancel'
+    ? { chainId: chain.chainId, from, to: from, value: 0n, data: '0x', nonce: old.nonce, gas: 21_000n, maxFeePerGas, maxPriorityFeePerGas }
+    : { chainId: chain.chainId, from, to: getAddress(old.params.to), value: BigInt(old.params.value), data: old.params.data as Hex, nonce: old.nonce, gas: BigInt(old.params.gas), maxFeePerGas, maxPriorityFeePerGas }
+  const maxFee = tx.gas * tx.maxFeePerGas
+  if (bal < tx.value + maxFee) throw new Error(`Not enough ${chain.symbol} to pay the higher fee`)
+  const frozen = Object.freeze({ ...tx }); const digest = ser(frozen)
+  const gwei = (Number(maxFeePerGas) / 1e9).toFixed(2)
+  const sym = old.contract ? old.symbol : chain.symbol
+  const review = {
+    ...base(n, acct), to: mode === 'cancel' ? from : old.to, symbol: mode === 'cancel' ? chain.symbol : sym, contract: mode === 'cancel' ? undefined : old.contract,
+    amountBase: mode === 'cancel' ? '0' : old.amountBase, decimals: mode === 'cancel' ? 18 : old.decimals,
+    fees: [{ label: 'New network fee (max)', amountBase: maxFee.toString(), decimals: 18, symbol: chain.symbol, note: `up to ${gwei} gwei, +20% over the original` }],
+    lines: [{ label: mode === 'cancel' ? 'Action' : 'Action', value: mode === 'cancel' ? 'Cancel: replace with a 0-value transfer to yourself' : 'Speed up: same payment, higher fee' }, { label: 'Replaces', value: old.hash, mono: true }, { label: 'Nonce', value: String(old.nonce) }],
+    warnings: ['Only one of the two can happen. If the original is confirmed first, this replacement is dropped and no extra fee is paid.'], simulation: { status: 'none' as const }, chainId: chain.chainId, nonce: old.nonce
+  }
+  return {
+    review,
+    async guard() {
+      const m = await client.getTransactionCount({ address: from, blockTag: 'latest' })
+      if (m > old.nonce!) throw new Error('The original transaction was confirmed in the meantime. Nothing was sent.')
+    },
+    async sign() {
+      if (ser(frozen) !== digest) throw new Error('Payload changed after review')
+      const key = c.key(acct.id); let sgn: { raw: Hex; hash: Hex }
+      try { sgn = await signEvm(key, frozen as UnsignedEvm) } finally { key.fill(0) }
+      return {
+        hash: sgn.hash, lookup: () => receiptStatus(client, sgn.hash), afterSent: onReplaced,
+        broadcast: async () => { await client.sendRawTransaction({ serializedTransaction: sgn.raw }) },
+        local: { hash: sgn.hash, accountId: acct.id, network: n.key, chain: 'evm', env: n.env, to: review.to, symbol: review.symbol, contract: review.contract, amountBase: review.amountBase, decimals: review.decimals, dp: old.dp, nonce: old.nonce,
+          note: mode === 'cancel' ? 'Cancellation of a pending transaction' : 'Speed-up of a pending transaction',
+          params: { to: frozen.to, value: frozen.value.toString(), data: frozen.data, gas: frozen.gas.toString(), maxFeePerGas: frozen.maxFeePerGas.toString(), maxPriorityFeePerGas: frozen.maxPriorityFeePerGas.toString() } }
       }
     }
   }

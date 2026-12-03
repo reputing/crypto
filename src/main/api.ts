@@ -6,6 +6,7 @@ import type { PortfolioService } from './portfolio'
 import type { ActivityService } from './activity'
 import type { SendService } from './send'
 import type { SwapService } from './swap'
+import type { UpdaterService } from './updater'
 import type { DappService } from './dapp'
 import type { Bridge } from './bridge'
 import type { RiskService } from './risk'
@@ -19,7 +20,7 @@ const Fam = z.enum(['bitcoin', 'litecoin', 'evm', 'solana', 'ton'])
 const Str = (max = 200) => z.string().max(max)
 
 export interface ApiDeps {
-  svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapService; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
+  svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapService; updater: UpdaterService; version: string; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
   files: FilesPort; applyRpc: () => void; risk: RiskService
   win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void
 }
@@ -43,7 +44,7 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
   }
   const none = z.tuple([])
   return {
-    appInfo: () => ({ preview: d.preview, platform: process.platform }),
+    appInfo: () => ({ preview: d.preview, platform: process.platform, version: d.version }),
     status: w(none, () => svc.status()),
     beginCreate: w(z.tuple([z.union([z.literal(12), z.literal(24)])]), ([n]) => svc.beginCreate(n)),
     finishCreate: w(z.tuple([Str(256), z.record(z.string(), Str(20)), Str(40).optional()]), ([pw, c, n]) => svc.finishCreate(pw, c as Record<number, string>, n)),
@@ -68,6 +69,7 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     activity: w(z.tuple([Env]), async ([e]) => { svc.accounts(); return d.activity.list(e) }),
     reconcile: w(none, async () => { svc.accounts(); await d.activity.reconcile(); return true }),
     prepareSend: w(z.tuple([z.object({ accountId: Str(64), assetId: Str(160), to: Str(120), amount: Str(40), speed: z.enum(['slow', 'normal', 'fast']).optional(), memo: Str(120).optional() })]), ([p]) => d.send.prepare(p)),
+    prepareReplace: w(z.tuple([Str(100), z.enum(['speedup', 'cancel'])]), ([h, m]) => d.send.prepareReplace(h, m)),
     confirmSend: w(z.tuple([Str(64)]), ([id]) => d.send.confirm(id)),
     cancelSend: w(z.tuple([Str(64)]), ([id]) => { d.send.cancel(id) }),
     dappStatus: w(none, () => ({ ...(d.bridge?.status() ?? { listening: false, port: 0, paired: false, connected: false }), extensionDir: d.extensionDir })),

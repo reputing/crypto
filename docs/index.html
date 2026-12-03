@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slint wallet — download</title>
+<meta name="description" content="Slint is a self-custodial desktop wallet. Your keys stay on your computer. Download for Windows.">
+<link rel="icon" href="logo.png">
+<style>
+  :root{--bg:#241024;--ink:#f7ecfa;--ink2:#d9c3df;--ink3:#b79bc0;--pink:#ff9ec7;--lilac:#c59bff;--sky:#9ad7ff;--card:rgba(255,255,255,.07);--edge:rgba(255,255,255,.18)}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;background:radial-gradient(1100px 600px at 12% -10%,#6d2b64 0,transparent 60%),radial-gradient(900px 600px at 100% 10%,#3b2a7a 0,transparent 55%),var(--bg)}
+  main{max-width:880px;margin:0 auto;padding:56px 22px 80px}
+  header{display:flex;align-items:center;gap:16px;margin-bottom:26px}
+  header img{width:64px;height:64px;border-radius:18px}
+  h1{margin:0;font-size:40px;letter-spacing:.2px;line-height:1.1}
+  .tag{color:var(--ink2);margin:2px 0 0}
+  .card{background:var(--card);border:1px solid var(--edge);border-radius:22px;padding:22px 24px;margin:18px 0;backdrop-filter:blur(14px)}
+  .hero{display:flex;flex-wrap:wrap;align-items:center;gap:18px;justify-content:space-between}
+  .btn{display:inline-flex;align-items:center;gap:10px;padding:13px 22px;border-radius:999px;font-weight:700;text-decoration:none;color:#2a0f2b;background:linear-gradient(135deg,var(--pink),var(--lilac));box-shadow:0 10px 30px -10px #ff9ec7aa}
+  .btn:hover{filter:brightness(1.06)}
+  .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--edge);box-shadow:none}
+  .row{display:flex;flex-wrap:wrap;gap:10px}
+  h2{font-size:20px;margin:0 0 6px;color:var(--pink)}
+  p{margin:6px 0;color:var(--ink2)} small,.muted{color:var(--ink3)}
+  ul{margin:8px 0 0;padding-left:20px;color:var(--ink2)} li{margin:4px 0}
+  code,pre{font:13px/1.5 ui-monospace,Consolas,monospace;background:rgba(0,0,0,.3);border-radius:10px}
+  code{padding:2px 6px} pre{padding:12px 14px;overflow:auto}
+  .files a{color:var(--sky)}
+  .warn{border-color:#ffb38f88}
+  footer{margin-top:30px;color:var(--ink3);font-size:14px}
+  a{color:var(--sky)}
+</style>
+</head>
+<body>
+<main>
+  <header><img src="logo.png" alt=""><div><h1>Slint</h1><p class="tag">A wallet that lives on your computer. No account, no Slint server.</p></div></header>
+
+  <section class="card hero" aria-labelledby="dl">
+    <div><h2 id="dl">Download for Windows</h2><p id="ver" class="muted">Looking up the latest version…</p></div>
+    <div class="row"><a class="btn" id="main" href="https://github.com/reputing/crypto/releases/latest">Download installer</a><a class="btn ghost" id="web" href="https://github.com/reputing/crypto/releases/latest">Small web installer</a></div>
+  </section>
+
+  <section class="card">
+    <h2>What you get</h2>
+    <ul>
+      <li><b>Installer</b> — the full offline setup. Works without a connection once downloaded.</li>
+      <li><b>Web installer</b> — a tiny downloader (about 1 MB) that fetches the app from the release and installs it.</li>
+      <li><b>ZIP</b> — no installer: unzip anywhere and run <code>Slint.exe</code>.</li>
+      <li><b>Browser extension</b> — lets websites ask your wallet for approval. It is also bundled in the installer.</li>
+    </ul>
+    <div class="files" id="files"></div>
+  </section>
+
+  <section class="card warn">
+    <h2>Windows may warn you</h2>
+    <p>These builds are <b>not code-signed yet</b>, so Windows SmartScreen can show “Windows protected your PC / unknown publisher”. That message is about the missing signature, not a scan result. If you trust where you downloaded this from, choose <b>More info → Run anyway</b>.</p>
+    <p>To be sure the file is exactly what was published, compare its SHA-256 with <code>SHA256SUMS.txt</code> from the same release:</p>
+<pre>Get-FileHash .\Slint-Setup-*.exe -Algorithm SHA256</pre>
+  </section>
+
+  <section class="card">
+    <h2>Before you use it</h2>
+    <ul>
+      <li>Your recovery phrase is the only way to get your money back. Write it on paper; never type it into a website or send it to anyone.</li>
+      <li>You can restore the same wallet on any computer or build with that phrase. Nothing depends on a Slint server.</li>
+      <li>Slint has not had an independent security audit. Start with a small amount.</li>
+      <li>Updates are fetched from this project's releases over HTTPS and checked against the published checksum. You choose when to install them.</li>
+    </ul>
+  </section>
+
+  <footer>Source and release notes: <a href="https://github.com/reputing/crypto">github.com/reputing/crypto</a></footer>
+</main>
+<script>
+(async () => {
+  const repo = 'reputing/crypto', byId = id => document.getElementById(id)
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { accept: 'application/vnd.github+json' } })
+    if (!r.ok) throw new Error(String(r.status))
+    const rel = await r.json(), A = rel.assets || [], find = re => A.find(a => re.test(a.name))
+    const full = find(/^Slint-Setup-.*\.exe$/), web = find(/^Slint-Web-Setup-.*\.exe$/), zip = find(/^Slint-.*-win-x64\.zip$/), ext = find(/^slint-extension-.*\.zip$/), sums = find(/^SHA256SUMS\.txt$/)
+    byId('ver').textContent = `Version ${String(rel.tag_name).replace(/^v/, '')} · ${new Date(rel.published_at).toLocaleDateString()} · Windows 10 or newer, 64-bit`
+    if (full) byId('main').href = full.browser_download_url
+    if (web) byId('web').href = web.browser_download_url; else byId('web').style.display = 'none'
+    const mb = a => `${(a.size / 1048576).toFixed(a.size > 10485760 ? 0 : 1)} MB`
+    byId('files').innerHTML = [[full, 'Installer'], [web, 'Web installer'], [zip, 'ZIP'], [ext, 'Browser extension'], [sums, 'SHA256SUMS.txt']].filter(x => x[0]).map(([a, l]) => `<p><a href="${a.browser_download_url}">${l}</a> <small>${a.name} · ${mb(a)}</small></p>`).join('')
+  } catch {
+    byId('ver').textContent = 'Open the releases page to pick a file.'
+  }
+})()
+</script>
+</body>
+</html>

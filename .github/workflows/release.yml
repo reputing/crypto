@@ -1,0 +1,55 @@
+name: release
+# Tag vX.Y.Z (matching package.json) to build the Windows release set on a real Windows runner, smoke-test the installer,
+# and publish it as a GitHub release. The in-app updater and the web installer read these release assets.
+on:
+  push: { tags: ['v*'] }
+  workflow_dispatch: {}     # manual run: builds and tests everything but publishes nothing
+permissions: { contents: write }
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Tag must match package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match package.json version $v" }
+      - run: npm test
+      - run: npm run build
+      - name: Build installer, web installer, zip and update feed
+        run: node scripts/build-win.cjs
+        env:
+          # Optional code signing. Without these the build is unsigned (Windows shows "unknown publisher").
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      - run: npm run pack:ext
+      - name: Silent install, check files, uninstall (full installer)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist\Slint-Setup-*.exe | Select-Object -First 1
+          Start-Process -Wait -FilePath $setup.FullName -ArgumentList '/S','/D=C:\SlintTest'
+          if (-not (Test-Path C:\SlintTest\Slint.exe)) { throw 'Slint.exe missing after install' }
+          if (-not (Test-Path C:\SlintTest\resources\extension\manifest.json)) { throw 'extension missing after install' }
+          if (-not (Test-Path C:\SlintTest\resources\app-update.yml)) { throw 'update config missing after install' }
+          Start-Process -Wait -FilePath 'C:\SlintTest\Uninstall Slint.exe' -ArgumentList '/S'
+      - name: Collect release files and checksums
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory release | Out-Null
+          Copy-Item dist\Slint-Setup-*.exe, dist\Slint-Setup-*.exe.blockmap, dist\latest.yml, dist\Slint-*-win-x64.zip, dist\slint-extension-*.zip release\
+          Copy-Item dist\web\nsis-web\Slint-Web-Setup-*.exe, dist\web\nsis-web\slint-*.nsis.7z release\
+          Push-Location release
+          Get-ChildItem -File | Where-Object { $_.Name -ne 'latest.yml' } | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii SHA256SUMS.txt
+          Pop-Location
+      - uses: actions/upload-artifact@v4
+        with: { name: slint-windows, path: release/* }
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: gh release create "${{ github.ref_name }}" release/* --title "Slint ${{ github.ref_name }}" --generate-notes --verify-tag

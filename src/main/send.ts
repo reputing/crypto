@@ -6,7 +6,7 @@ import { utxoKey } from '../core/wallet'
 import type { EvmClient } from '../core/chains/evm'
 import type { WalletService } from './service'
 import type { ActivityService } from './activity'
-import { Rejected, prepEvm, prepSolana, prepTon, prepUtxo, realPorts, type Ctx, type Ports, type PrepareParams, type PreparedTx, type TokenRef } from './send-adapters'
+import { Rejected, prepReplace, prepEvm, prepSolana, prepTon, prepUtxo, realPorts, type Ctx, type Ports, type PrepareParams, type PreparedTx, type TokenRef } from './send-adapters'
 
 const REVIEW_TTL = 2 * 60_000
 interface Stored { review: SendReview; prepared: PreparedTx; accountId: string; net: string; state: 'ready' | 'submitting' | 'done' | 'invalid' }
@@ -56,6 +56,17 @@ export class SendService {
     return review
   }
 
+  /** Speed up or cancel a pending EVM transaction sent from Slint. Goes through the same review and confirm as any send. */
+  async prepareReplace(hash: string, mode: 'speedup' | 'cancel'): Promise<SendReview> {
+    const old = this.activity.getLocal(hash); if (!old) throw new Error('Unknown transaction')
+    const acct = this.svc._account(old.accountId); const n = NET_BY_KEY[old.network]
+    const ctx: Ctx = { ports: this.ports, clientFor: this.clientFor, seed: () => this.svc._seed(), key: id => this.svc._privateKey(id), customTokens: this.customTokens, now: this.now }
+    const prepared = await prepReplace(ctx, acct, n, old, mode, () => this.activity.setStatus(old.hash, 'replaced'))
+    const review: SendReview = { ...prepared.review, id: randomUUID(), expiresAt: this.now() + REVIEW_TTL }
+    this.reviews.set(review.id, { review, prepared, accountId: acct.id, net: n.key, state: 'ready' })
+    return review
+  }
+
   cancel(id: string) { const r = this.reviews.get(id); if (r) { r.state = 'invalid'; this.reviews.delete(id) } }
 
   async confirm(id: string): Promise<{ hash: string; explorerUrl: string }> {
@@ -82,6 +93,7 @@ export class SendService {
         }
         // found on chain or in the mempool: it did go out
       }
+      signed.afterSent?.()
       r.state = 'done'
       return { hash: signed.hash, explorerUrl: txUrl(NET_BY_KEY[r.net], signed.hash) }
     } catch (e) { if (r.state === 'submitting') r.state = 'invalid'; throw e }

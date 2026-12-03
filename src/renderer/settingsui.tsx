@@ -196,3 +196,24 @@ export function TonImportCard({ setAccts }: { setAccts: (a: Acct[]) => void }) {
   )
 }
 export { Switch }
+
+// ------------------------------------------------------------------ updates
+export function UpdatesCard() {
+  const [u, setU] = useState<{ phase: string; current: string; version?: string; progress?: number; message?: string; auto: boolean } | null>(null); const [err, setErr] = useState('')
+  useEffect(() => { void window.slint.updateGet().then(setU).catch(() => {}); return window.slint.onUpdate(setU) }, [])
+  const run = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn() } catch (e) { setErr((e as Error).message) } }
+  if (!u) return null
+  const label = { unavailable: u.message ?? 'Not available', idle: 'Not checked yet', checking: 'Checking…', none: 'You have the latest version', available: `Version ${u.version} is available`, downloading: `Downloading… ${u.progress ?? 0}%`, ready: `Version ${u.version} is ready to install`, error: u.message ?? 'Could not check for updates' }[u.phase] ?? u.phase
+  return (
+    <>
+      <div className="sec">Updates</div>
+      <div className="list-row"><div className="grow"><b>Slint {u.current}</b><small role="status">{label}</small></div>
+        {u.phase !== 'unavailable' && u.phase !== 'available' && u.phase !== 'ready' && <button className="ghost-btn" disabled={u.phase === 'checking' || u.phase === 'downloading'} onClick={() => void run(() => window.slint.updateCheck())}>Check for updates</button>}
+        {u.phase === 'available' && <button className="btn-primary" onClick={() => void run(() => window.slint.updateDownload())}>Download</button>}
+        {u.phase === 'ready' && <button className="btn-primary" onClick={() => void run(() => window.slint.updateInstall())}>Restart and install</button>}</div>
+      {u.phase !== 'unavailable' && <div className="list-row"><div className="grow"><b>Check automatically on start</b><small>Only looks for a new version; nothing is downloaded or installed until you choose.</small></div><Switch label="Check for updates automatically" checked={u.auto} onChange={v => void run(() => window.slint.updateAuto(v))}/></div>}
+      <small className="muted">Updates are fetched over HTTPS from the project's releases and checked against the checksum published with them. This build is not code-signed, so Windows may show an "unknown publisher" warning; compare the SHA-256 on the download page if you want to be sure.</small>
+      {err && <div className="err" role="alert">{err}</div>}
+    </>
+  )
+}

@@ -48,3 +48,10 @@ Read process memory and keystrokes while the wallet is unlocked; replace the app
 ## Known hardening gaps (see RELEASE_CHECKLIST.md)
 * `ccxt` (a large third-party dependency, ~73 MB) runs in the main process next to the vault. It only does public market-data requests, but a compromised dependency would share the process with key material. Move price/history fetching to a utility process (no vault access) before recommending the wallet for real funds, and pin/audit the lockfile.
 * Custom RPC endpoints are not implemented yet (the defaults are hard-coded).
+
+## Multi-chain sending, swaps and updates (privileged process only)
+* `src/main/send.ts` is one state machine for every chain (`ready -> submitting -> done/invalid` flipped synchronously, review expiry, lock invalidation, pending record written **before** broadcast, ambiguous broadcast = `unknown`, never a blind resend). Chain specifics live in `src/main/send-adapters.ts` (EVM, UTXO, Solana, TON, EVM replace-by-fee). Chain I/O is injectable (`Ports`) so the whole flow is tested without a network.
+* Builders in `src/core/chains/*` are pure and are cross-checked in tests against independent decoders (`@scure/btc-signer`, `@solana/kit`, `@ton/core`).
+* `src/main/swap.ts` + `src/core/providers/paraswap.ts`: quote -> build -> **decode and verify the calldata** (only Augustus v6.2, exact tokens/amount/recipient, minimum received) -> review -> sequential steps (approve, swap, optional fee transfer after a successful swap). The swap API is treated as untrusted.
+* `src/main/updater.ts`: electron-updater behind a user-controlled flow (check, download on request, install on request). Network access for all of this stays in the main process; the renderer still has `connect-src 'none'`.
+* New IPC entries are added only through `CHANNELS` in `src/main/ipc.ts`, `buildApi` and zod schemas; the e2e suite asserts the exact bridge surface.

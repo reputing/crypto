@@ -133,6 +133,32 @@ export function SendDialog({ accounts, assets, env, initial, prefillTo, mode = '
   )
 }
 
+/** Speed up or cancel a pending EVM transaction: prepared and reviewed like any other send. */
+export function ReplaceDialog({ hash, mode, onClose, onDone }: { hash: string; mode: 'speedup' | 'cancel'; onClose: () => void; onDone: () => void }) {
+  const [review, setReview] = useState<SendReview | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [res, setRes] = useState<{ hash: string; explorerUrl: string } | null>(null)
+  useEffect(() => { let live = true; void window.slint.prepareReplace(hash, mode).then(r => { if (live) setReview(r) }).catch(e => { if (live) setErr((e as Error).message) }); return () => { live = false } }, [hash, mode])
+  useEffect(() => () => { if (review && !res) void window.slint.cancelSend(review.id).catch(() => {}) }, [review, res])
+  const go = async () => { if (!review) return; setBusy(true); setErr(''); try { setRes(await window.slint.confirmSend(review.id)); onDone() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
+  return (
+    <Dialog title={mode === 'cancel' ? 'Cancel transaction' : 'Speed up transaction'} onClose={onClose} wide
+      footer={res ? <button className="btn-primary" onClick={onClose}>Done</button> : <><button className="ghost-btn" onClick={onClose}>Close</button><button className="btn-primary" disabled={!review || busy} onClick={() => void go()}>{busy ? 'Signing…' : mode === 'cancel' ? 'Confirm cancellation' : 'Confirm speed-up'}</button></>}>
+      {!review && !err && <p className="muted">Preparing…</p>}
+      {review && !res && <>
+        <dl className="review">
+          <div><dt>Network</dt><dd>{review.networkLabel}</dd></div>
+          <div><dt>Account</dt><dd>{review.account.name}<div className="mono">{review.account.address}</div></dd></div>
+          {mode !== 'cancel' && <div><dt>Payment</dt><dd><b>{fmtUnits(review.amountBase, review.decimals, Math.min(review.decimals, 8))} {review.symbol}</b> to <span className="mono">{review.to}</span></dd></div>}
+          {review.fees.map((f, i) => <div key={i}><dt>{f.label}</dt><dd>{fmtUnits(f.amountBase, f.decimals, 8)} {f.symbol} {f.note && <small className="muted">{f.note}</small>}</dd></div>)}
+          {review.lines.map((l, i) => <div key={'l' + i}><dt>{l.label}</dt><dd className={l.mono ? 'mono' : undefined}>{l.value}</dd></div>)}
+        </dl>
+        {review.warnings.map((w, i) => <div key={i} className="notice warn">{w}</div>)}
+      </>}
+      {res && <><h3 style={{ marginBottom: 6 }}>Submitted</h3><p>The replacement was broadcast. Slint keeps checking which one the network confirms.</p><div className="mono">{res.hash}</div><div className="row" style={{ marginTop: 10 }}><CopyButton text={res.explorerUrl} label="Copy link"/></div></>}
+      {err && <div className="err" role="alert">{err}</div>}
+    </Dialog>
+  )
+}
+
 export function PreviewNote({ onClose, what }: { onClose: () => void; what: string }) {
   return <Dialog title={what} onClose={onClose}><div className="notice">This is preview data, not your wallet.</div></Dialog>
 }

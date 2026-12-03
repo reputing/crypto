@@ -8,14 +8,15 @@ import { TokenIcon } from './components/TokenIcon'
 import { CopyButton, Field, PageHead, Segmented, Switch } from './components/ui'
 import { amountText, fmtWhen, HIDDEN, TxRow } from './Portfolio'
 import { FAMILY_LABEL, netLabel, type Acct } from './types'
-import { BackgroundCard, BackupCard, NetworksCard, ProfileCard, TonImportCard } from './settingsui'
+import { ReplaceDialog } from './dialogs'
+import { BackgroundCard, BackupCard, NetworksCard, ProfileCard, TonImportCard, UpdatesCard } from './settingsui'
 
 type Load<T> = { data: T | null; error: string | null; loading: boolean }
 
 // ------------------------------------------------------------------ Activity
 export function ActivityPage({ act, onRefresh, preview, utc }: { act: Load<ActivityView>; onRefresh: () => void; preview: boolean; utc: boolean }) {
   const { p } = usePrefs()
-  const [f, setF] = useState<'all' | 'in' | 'out' | 'pending'>('all')
+  const [f, setF] = useState<'all' | 'in' | 'out' | 'pending'>('all'); const [rep, setRep] = useState<{ hash: string; mode: 'speedup' | 'cancel' } | null>(null)
   const items = (act.data?.items ?? []).filter(i => f === 'all' || (f === 'in' && i.direction === 'in') || (f === 'out' && i.direction === 'out') || (f === 'pending' && (i.status === 'pending' || i.status === 'unknown')))
   return (
     <div className="page"><div className="page-in panel">
@@ -29,14 +30,17 @@ export function ActivityPage({ act, onRefresh, preview, utc }: { act: Load<Activ
             <span className={`tx-ic ${i.direction}`}>{i.direction === 'in' ? <ArrowDown size={20}/> : <ArrowUp size={20}/>}</span>
             <div className="grow"><b>{i.direction === 'in' ? 'Received' : 'Sent'} {i.symbol}</b> <span className="tag">{i.chain}</span><span className={`tag ${i.status === 'failed' || i.status === 'unknown' ? 'watch' : ''}`}>{i.status}</span>
               <small>{fmtWhen(i.at, utc)} · {i.origin === 'local' ? 'sent from Slint' : 'found on chain'}</small>
+              {i.note && <small>{i.note}</small>}
               {i.counterparty && <small className="mono">To {i.counterparty}</small>}
               {i.hash && <small className="mono">{i.hash}</small>}</div>
             <div style={{ textAlign: 'right' }}><b className={`num ${i.direction === 'in' ? 'up' : 'down'}`}>{p.hideBalance ? HIDDEN : `${i.direction === 'in' ? '+' : '−'}${fmtUnits(i.amountBase, i.decimals, Math.min(i.dp, 6))} ${i.symbol}`}</b>
-              {i.explorerUrl && <div><button className="linkish" onClick={() => void window.slint.openExplorer(i.explorerUrl!)}>Explorer <ExternalLink size={11}/></button></div>}</div>
+              {i.explorerUrl && <div><button className="linkish" onClick={() => void window.slint.openExplorer(i.explorerUrl!)}>Explorer <ExternalLink size={11}/></button></div>}
+              {!preview && i.origin === 'local' && i.chain === 'evm' && i.hash && (i.status === 'pending' || i.status === 'unknown') && <div className="row" style={{ justifyContent: 'flex-end', marginTop: 4 }}><button className="linkish" onClick={() => setRep({ hash: i.hash!, mode: 'speedup' })}>Speed up</button><button className="linkish" onClick={() => setRep({ hash: i.hash!, mode: 'cancel' })}>Cancel</button></div>}</div>
           </div>
         ))}
         {!items.length && <div className="notice">{act.loading ? 'Loading activity…' : 'Nothing here yet.'}</div>}
       </div>
+      {rep && <ReplaceDialog hash={rep.hash} mode={rep.mode} onClose={() => setRep(null)} onDone={onRefresh}/>}
     </div></div>
   )
 }
@@ -106,6 +110,7 @@ export function SecurityPage({ preview, setAccts, onLock, riskOn, setRiskOn }: {
       {err && <div className="err" role="alert">{err}</div>}<div role="status" className="muted">{msg}</div>
       <div className="sec">Token risk check (optional)</div>
       <div className="list-row"><div className="grow"><b>Rate tokens you receive</b><small>When on, unverified tokens get a rating (low, medium, high or unknown) from public security data: scam flags, honeypot checks, mint and freeze powers. It is informational only and never blocks anything. Only the token's contract address is sent to GoPlus, RugCheck, the TON indexer and block explorers: never your addresses or balances.</small></div><Switch label="Token risk check" checked={riskOn} onChange={setRiskOn}/></div>
+      <UpdatesCard/>
       <BackupCard setAccts={setAccts}/>
       <NetworksCard/>
       <div className="sec">What this protects</div>

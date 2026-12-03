@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Channel } from '../main/ipc'
+import type { UpdateState } from '../main/updater'
 import type { ActivityView, Currency, Env, HistoryView, PortfolioView, SendReview, SwapReview, SwapStatus, SwapToken } from '../shared/types'
 export interface IncomingEvent { risk?: RiskRating; assetId: string; network: string; networkLabel: string; symbol: string; name: string; amount: string; unverified: boolean; title: string; body: string }
 export interface RiskRating { level: 'low' | 'medium' | 'high' | 'unknown'; reasons: string[]; good: string[]; sources: string[]; checkedAt: number }
@@ -64,8 +65,15 @@ const api = {
   activity: (env: Env) => call<ActivityView>('activity', env),
   reconcile: () => call('reconcile'),
   prepareSend: (p: { accountId: string; assetId: string; to: string; amount: string; speed?: 'slow' | 'normal' | 'fast'; memo?: string }) => call<SendReview>('prepareSend', p),
+  prepareReplace: (hash: string, mode: 'speedup' | 'cancel') => call<SendReview>('prepareReplace', hash, mode),
   confirmSend: (id: string) => call<{ hash: string; explorerUrl: string }>('confirmSend', id),
   cancelSend: (id: string) => call('cancelSend', id),
+  updateGet: () => call<UpdateState>('updateGet'),
+  updateCheck: () => call<UpdateState>('updateCheck'),
+  updateDownload: () => call<UpdateState>('updateDownload'),
+  updateInstall: () => call('updateInstall'),
+  updateAuto: (v: boolean) => call<UpdateState>('updateAuto', v),
+  onUpdate: (cb: (s: UpdateState) => void) => { const h = (_e: unknown, s: UpdateState) => cb(s); ipcRenderer.on('slint:update', h); return () => { ipcRenderer.removeListener('slint:update', h) } },
   swapNetworks: () => call<{ key: string; label: string }[]>('swapNetworks'),
   swapTokens: (net: string) => call<SwapToken[]>('swapTokens', net),
   swapQuote: (p: { accountId: string; from: string; to: string; amount: string; slippageBps?: number }) => call<SwapReview>('swapQuote', p),

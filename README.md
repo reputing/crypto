@@ -22,33 +22,39 @@ npm run dist           # installers for this OS (AppImage/deb, dmg, nsis)
 Run the e2e suite against a packaged build: `SLINT_BIN=dist/linux-unpacked/slint xvfb-run -a node e2e/app.mjs`.
 `.env.example` lists the (non-secret) development switches. Docs: [architecture + threat model](docs/ARCHITECTURE.md), [recovery](docs/RECOVERY.md), [providers](docs/PROVIDERS.md), [release checklist](docs/RELEASE_CHECKLIST.md).
 
-## Windows installer and browser extension
+## Windows installer, downloads and updates
 ```bash
-npm run dist:win     # Slint-Setup-<version>-x64.exe (NSIS), cross-buildable from Linux/macOS, no wine needed
+npm run dist:win     # installer + web installer + zip + update feed (see docs/RELEASES.md); cross-buildable, no wine needed
 npm run pack:ext     # dist/slint-extension-<version>.zip
 npm run test:ext     # real Chromium + extension + desktop app end-to-end (needs xvfb)
 ```
-* **Installer:** themed NSIS wizard (Slint logo, plum artwork, a "before you install" notice, finish page with *Open Slint* and *Show the browser extension folder*), per-user install with a choice of folder, desktop and Start Menu shortcuts, clean uninstaller that **keeps your vault**. The icon and version info are embedded without wine (`scripts/after-pack.cjs`). **It is unsigned** (SmartScreen will warn) and was cross-built on Linux: its pages could not be run here, so it has *not* been launched on Windows. `.github/workflows/windows.yml` builds and smoke-tests it on a real Windows runner.
-* **Extension:** a Phantom-style provider for Chromium browsers that relays to the desktop wallet; keys never enter the browser. See [docs/EXTENSION.md](docs/EXTENSION.md) for the support matrix and security model.
+* **Release set** (`git tag vX.Y.Z` -> `.github/workflows/release.yml`): full installer, ~1 MB web installer (downloads the app from the release), zip, extension zip, `latest.yml` update feed and `SHA256SUMS.txt`. [`docs/index.html`](docs/index.html) is a download page that finds the latest release (enable Pages from `/docs`). Details and honest limits: [docs/RELEASES.md](docs/RELEASES.md).
+* **Updates:** Security -> Updates. Checks on start (switchable), but never downloads or installs until you press the button.
+* **Installer:** themed NSIS wizard (Slint logo, plum artwork, a "before you install" notice, finish page with *Open Slint* and *Show the browser extension folder*), per-user install with a choice of folder, shortcuts, clean uninstaller that **keeps your vault**. **Unsigned** (SmartScreen will warn). Cross-built on Linux, where its pages could not be run: it has *not* been launched on Windows by this project's tooling; the release workflow smoke-tests the silent install on `windows-latest`.
+* **Extension:** a Phantom-style provider for Chromium browsers that relays to the desktop wallet; keys never enter the browser. See [docs/EXTENSION.md](docs/EXTENSION.md).
 
 ## Capability table
-Legend: **L** locally tested (mocked/unit) · **N** tested against real public nodes/APIs (read-only unless stated) · **T** transaction broadcast verified on a testnet · **-** not implemented.
+Legend: **L** locally tested (mocked/unit) · **N** tested against real public nodes/APIs (read-only unless stated) · **T** transaction broadcast verified on a testnet · **-** not implemented. **No transaction has been broadcast to a real network by this project's tests.**
 
 | Area | Implemented | Verified |
 |---|---|---|
-| Encrypted vault (scrypt + XChaCha20-Poly1305, AAD header, atomic writes, backup fallback) | yes | L, e2e |
-| Create (phrase + confirm words), import (+BIP39 passphrase, address preview), unlock, lock, idle lock, OS lock/suspend lock, reveal with fresh password, change password, recover into new vault | yes | L, e2e incl. restore on a fresh install and packaged build |
-| Derivation: BTC BIP84, EVM BIP44, Solana SLIP-10 | yes | L (public vectors) |
-| Balances: BTC, ETH, SOL + 31 verified ERC-20 / SPL / Token-2022 tokens (USDC, USDT, DAI, PYUSD, WBTC, ...), unverified SPL quarantined | yes | N |
-| Prices + 24h change + asset market history via ccxt (fallback chain), never zero when unknown | yes | L, N |
-| Portfolio value history | local snapshots recorded while the app is open (no fake history) | L, e2e |
-| Activity: Bitcoin + Solana chain history, local sends with hash reconcile | yes | N (Bitcoin parsing), L (reconcile) |
-| Ethereum incoming history | **-** (needs an indexer) | |
-| **Send ETH / ERC-20** (prepare -> frozen review -> single confirm -> sign -> broadcast -> reconcile) | yes | L (24 tests incl. duplicate confirm, expiry, stale nonce, lock, timeout), N (prepare + refusal on live Sepolia); **no real broadcast yet (needs a funded Sepolia account)** |
-| Send Bitcoin / Solana | **-** (dialog says so) | |
-| **Browser extension + dapp connections (EVM)**: connect, switch chain, `personal_sign`, typed data, `eth_sendTransaction`, sessions, disconnect | yes | L (14 tests), real Chromium e2e (16 steps incl. packaged Linux build); **no real broadcast** |
-| WalletConnect, Solana/Bitcoin dapp providers, Firefox/Safari, swap, collectibles, contacts, hardware wallets, biometric unlock, auto-update, code signing/notarization | **-** | |
-| Packaging | Linux unpacked build launched and e2e-tested (incl. extension). Windows NSIS installer built (unsigned, **not run on Windows**). macOS not built | |
+| Encrypted vault (scrypt + XChaCha20-Poly1305), create/import/unlock/lock/recover, reveal with fresh password | yes | L, e2e (incl. restore on a fresh install and packaged build) |
+| Networks: Ethereum, Base, Optimism, Arbitrum, Polygon, BNB Chain, Avalanche, Sepolia, Base Sepolia, Bitcoin, Litecoin, Solana, TON (+ test networks) with a per-network picker | yes | L, N |
+| Derivation: BTC/LTC BIP84, EVM BIP44, Solana SLIP-10, TON (v4r2 / v5r1) | yes | L (public vectors) |
+| Verified tokens (USDC, USDT, DAI, WBTC, ...) identified by network + contract, **unverified** public-list tokens shown separately and never counted in totals, custom token import | yes | N (`npm run verify:tokens` checks every address and decimals on chain) |
+| TON jettons (e.g. a wETH sent to a TON address) shown, receivable notifications, sendable | yes | L, N (read) |
+| Reliability: endpoint pools with failover, last-known-good balances shown instantly, stale flags, offline banner, auto-retry | yes | L, N (failover with a dead endpoint, outage with cache) |
+| Incoming-funds detection (in-app toast + OS notification), EVM history incl. detected deposits | yes | L |
+| Wrong-network address blocking in Send and the address book | yes | L, e2e |
+| Prices + 24h change + history via ccxt, local portfolio snapshots | yes | L, N |
+| **Send** ETH/ERC-20 on every EVM network, BTC/LTC (SegWit, fee speed, RBF), SOL/SPL/Token-2022 (creates the recipient token account, shows rent), TON/jettons (comment, v4r2/v5r1): prepare -> frozen review -> single confirm -> sign -> broadcast -> reconcile | yes | L (builders cross-checked against independent decoders; 50+ service tests: duplicate confirm, expiry, changed coins/nonce/seqno, lock, ambiguous broadcast); **never broadcast for real** |
+| Move funds between your own accounts, copyable transaction link, EVM speed-up / cancel | yes | L |
+| **Swap** (EVM main networks via Velora/ParaSwap): exact-amount approval, calldata decoded and checked against the review, minimum received enforced by the contract, optional Slint fee disclosed as a separate transfer after the swap succeeds ([docs/FEES.md](docs/FEES.md)) | yes | L, N (real quotes and calldata on Ethereum, Base, Arbitrum); **never executed with funds** |
+| Optional token risk rating (off by default, informational only, only contract addresses leave your computer) | yes | L, N |
+| Profile name/avatar, background picture, address book, encrypted backup export/import, custom RPC endpoints + network health, TON phrase import | yes | L, e2e |
+| **Browser extension + dapp connections (EVM)** | yes | L, real Chromium e2e |
+| Installer, web installer, zip, in-app updater, release workflow, download page | yes | built here; **not run on Windows**; see [docs/RELEASES.md](docs/RELEASES.md) |
+| Private-key **sweep**, ccxt in an isolated process, WalletConnect (needs a project ID), Windows Hello, hardware wallets, collectibles, Solana/Bitcoin dapp providers, code signing | **-** | |
 
 ## Design
 Built from the supplied reference at 1164x759: glass panels with a lifted rim that curves into a clasp, a hanging coin-purse charm, a measured balance-history chart, asset and activity rows. Fixture data for the preview reproduces its numbers and dates exactly; it is isolated from real wallets (`SLINT_PREVIEW`). Two themes (Blackberry satin, Cotton candy), an accent colour, glass blur/opacity, corner style, density, text size, motion, chart style, fiat currency, artwork toggles and a re-orderable, auto-hiding sidebar are all configurable on the Customize page.
