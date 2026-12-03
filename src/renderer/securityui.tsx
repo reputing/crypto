@@ -93,3 +93,22 @@ export function DuressCard() {
     </>
   )
 }
+
+/** Quick unlock with this computer (Touch ID where the system allows it). Off by default; says plainly what it protects. */
+export function QuickCard() {
+  const [s, setS] = useState<{ available: boolean; enabled: boolean; biometric: boolean } | null>(null); const [pw, setPw] = useState(''); const [open, setOpen] = useState(false); const [err, setErr] = useState('')
+  useEffect(() => { void window.slint.quickGet().then(setS).catch(() => setS(null)) }, [])
+  if (!s) return null
+  return (
+    <>
+      <div className="sec">Quick unlock</div>
+      <p className="muted" style={{ marginTop: 0 }}>{s.biometric ? 'Unlock with Touch ID instead of typing your password.' : 'Unlock by confirming on this computer instead of typing your password.'} Your password is kept encrypted by the operating system.</p>
+      {!s.biometric && <div className="notice warn">Slint cannot ask for Windows Hello or a fingerprint on this system. Quick unlock here means anyone signed in to this computer as you could open Slint, so it is weaker than your password. Leave it off on a shared or unlocked computer. Sending still follows your spending limit.</div>}
+      {!s.available ? <div className="notice">This computer has no secure place to keep the password, so quick unlock is not available.</div>
+        : s.enabled ? <div className="row" style={{ gap: 8 }}><span className="tag">On</span><button className="ghost-btn" onClick={() => void window.slint.quickOff().then(setS)}>Turn off</button></div>
+        : <><button className="ghost-btn" onClick={() => setOpen(o => !o)}>Turn on quick unlock</button>
+          {open && <form className="row" style={{ gap: 8, marginTop: 8 }} onSubmit={e => { e.preventDefault(); setErr(''); void window.slint.quickOn(pw).then(r => { setS(r); setOpen(false); setPw('') }).catch(x => setErr((x as Error).message)) }}><input type="password" placeholder="Your password" aria-label="Your password" value={pw} onChange={e => setPw(e.target.value)} style={{ flex: 1 }}/><button className="btn-primary" disabled={!pw}>Turn on</button></form>}</>}
+      {err && <div className="err" role="alert">{err}</div>}
+    </>
+  )
+}

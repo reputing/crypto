@@ -17,6 +17,7 @@ import type { SubWalletService } from './subwallets'
 import type { CrossChainService } from './crosschain'
 import type { PnlService } from './pnlservice'
 import type { DuressService } from './duress'
+import type { QuickUnlock } from './quick'
 import type { WatchService } from './watch'
 import { buildExtraApi, type FilesPort } from './extra-api'
 import { validateAddress } from '../core/address'
@@ -31,7 +32,7 @@ const Str = (max = 200) => z.string().max(max)
 
 export interface ApiDeps {
   svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapFacade; updater: UpdaterService; version: string; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
-  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; cross: CrossChainService; pnl: PnlService; duress: DuressService; relaunchInto: (pw: string) => void; watch: WatchService
+  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; cross: CrossChainService; pnl: PnlService; duress: DuressService; quick: QuickUnlock; relaunchInto: (pw: string) => void; watch: WatchService
   win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void; openShop: (u: string) => void
 }
 type Handler = (...a: unknown[]) => unknown | Promise<unknown>
@@ -68,6 +69,10 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
         throw e
       }
     }),
+    quickGet: w(none, () => d.quick.status()),
+    quickOn: w(z.tuple([Str(256)]), ([pw]) => d.quick.enable(pw)),
+    quickOff: w(none, () => d.quick.revoke()),
+    quickUnlock: w(none, () => d.quick.unlock()),
     duressGet: w(none, () => d.duress.get()),
     duressOn: w(z.tuple([Str(256), Str(256)]), ([r, x]) => d.duress.enable(r, x)),
     duressOff: w(z.tuple([Str(256)]), ([r]) => d.duress.disable(r)),
@@ -86,7 +91,7 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     walletFinish: w(z.tuple([Str(40), z.record(z.string(), Str(20))]), ([name, c]) => svc.finishWallet(name, Object.fromEntries(Object.entries(c).map(([k, v]) => [Number(k), v])))),
     walletImport: w(z.tuple([Str(40), Str(400), Str(256).optional()]), ([name, m, pp]) => svc.importWallet(name, m, pp ?? '')),
     walletRemove: w(z.tuple([Str(64), Str(256)]), ([id, pw]) => svc.removeWallet(id, pw)),
-    changePassword: w(z.tuple([Str(256), Str(256)]), ([o, n]) => svc.changePassword(o, n)),
+    changePassword: w(z.tuple([Str(256), Str(256)]), ([o, n]) => { svc.changePassword(o, n); d.quick.revoke() }),
     setIdleMinutes: w(z.tuple([z.number()]), ([m]) => svc.setIdleMinutes(m)),
     portfolio: w(z.tuple([Env, Cur, z.boolean().optional(), Str(40).optional()]), async ([e, c, f, n]) => { svc.accounts(); return d.portfolio.portfolio(e, c, f, n) }),
     history: w(z.tuple([Env, Cur, z.number(), z.number()]), ([e, c, a, b]) => { svc.accounts(); return d.portfolio.history(e, c, a, b) }),

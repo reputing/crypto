@@ -9,7 +9,7 @@ import { CopyButton, Field, PageHead, Segmented, Switch } from './components/ui'
 import { amountText, fmtWhen, HIDDEN, TxRow } from './Portfolio'
 import { FAMILY_LABEL, netLabel, type Acct } from './types'
 import { ReplaceDialog } from './dialogs'
-import { DuressCard, HeldSendsCard, PanicCard, SendLimitCard } from './securityui'
+import { DuressCard, HeldSendsCard, PanicCard, QuickCard, SendLimitCard } from './securityui'
 import { WalletsCard } from './walletsui'
 import { BackgroundCard, BackupCard, NetworksCard, ProfileCard, TonImportCard, UpdatesCard, PrivateKeyImportCard } from './settingsui'
 
@@ -107,6 +107,7 @@ export function SecurityPage({ preview, setAccts, onLock, riskOn, setRiskOn }: {
       <SendLimitCard/>
       <HeldSendsCard/>
       <PanicCard/>
+      <QuickCard/>
       <DuressCard/>
       <div className="sec">Recovery phrase and password</div>
       <p className="muted" style={{ marginTop: 0 }}>Re-enter your password. A recovery restores accounts derived from the phrase; names, order, watch-only entries and preferences stay on this device.</p>

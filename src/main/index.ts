@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Notification, nativeImage, powerMonitor, session, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Notification, nativeImage, powerMonitor, safeStorage, session, shell, systemPreferences, type IpcMainInvokeEvent } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { WalletService } from './service'
@@ -17,6 +17,7 @@ import { SubWalletService } from './subwallets'
 import { CrossChainService } from './crosschain'
 import { PnlService } from './pnlservice'
 import { DuressService } from './duress'
+import { QuickUnlock } from './quick'
 import { openShopWindow } from './shopwin'
 import { WatchService } from './watch'
 import { buildApi } from './api'
@@ -54,8 +55,12 @@ const sub = new SubWalletService(svc, portfolio, send)
 const cross = new CrossChainService(svc, send)
 const pnl = new PnlService(svc, activity, prices)
 const watch = new WatchService(state, prices)
+const quick = new QuickUnlock(path.join(app.getPath('userData'), 'quick'), svc, {
+  available: () => preview === 'off' && !inDecoy && safeStorage.isEncryptionAvailable(), encrypt: s => safeStorage.encryptString(s), decrypt: b => safeStorage.decryptString(b),
+  get biometric() { return process.platform === 'darwin' && systemPreferences.canPromptTouchID() ? () => systemPreferences.promptTouchID('unlock Slint') : null }
+})
 const panic = new PanicService(state, {
-  lock: () => svc.lock(), clearClipboard: () => clipboard.clear(),
+  lock: () => { quick.revoke(); svc.lock() }, clearClipboard: () => clipboard.clear(),
   hide: () => { if (win && !win.isDestroyed()) win.minimize() },
   register: (a, cb) => { try { return globalShortcut.register(a, cb) } catch { return false } }, unregister: a => globalShortcut.unregister(a)
 })
@@ -128,7 +133,7 @@ app.whenReady().then(() => {
     cb({ responseHeaders: { ...d.responseHeaders, ...(isDev ? {} : { 'Content-Security-Policy': [CSP] }) } }))
 
   const applyRpc = () => { try { setCustomRpc(svc.rpcOverrides()) } catch { setCustomRpc({}) } }
-  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, sub, watch, cross, pnl, duress, relaunchInto: pw => { process.env.SLINT_PROFILE = 'duress'; process.env.SLINT_DURESS_PW = pw; app.relaunch(); setTimeout(() => app.exit(0), 30) }, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u), openShop: u => openShopWindow(u, win) })
+  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, sub, watch, cross, pnl, duress, quick, relaunchInto: pw => { process.env.SLINT_PROFILE = 'duress'; process.env.SLINT_DURESS_PW = pw; app.relaunch(); setTimeout(() => app.exit(0), 30) }, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u), openShop: u => openShopWindow(u, win) })
   for (const ch of CHANNELS) {
     ipcMain.handle(`slint:${ch}`, async (e, ...args: unknown[]) => {
       if (!trustedSender(e)) throw new Error('Untrusted sender')
