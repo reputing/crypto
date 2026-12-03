@@ -107,6 +107,11 @@ export class ActivityService {
     }
   }
 
+  /** Who recently sent this account something? Used to attach a sender to a freshly detected deposit. */
+  async recentIncoming(network: string, accountId: string): Promise<ActivityItem[]> {
+    const net = NET_BY_KEY[network]; const a = this.getAccounts().find(x => x.id === accountId); if (!net || !a) return []
+    return (await this.history(net, a)).filter(i => i.direction === 'in')
+  }
   /** Live details for one transaction sent from Slint: status, confirmations and the fee actually paid (best effort per chain). */
   async detail(hash: string): Promise<{ status: TxStatus; confirmations: number | null; block: number | null; feePaid: { amountBase: string; decimals: number; symbol: string } | null }> {
     await this.reconcile().catch(() => {})
