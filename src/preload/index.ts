@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Channel } from '../main/ipc'
 import type { UpdateState } from '../main/updater'
-import type { ActivityView, Currency, Env, HeldSend, HistoryView, PortfolioView, SecuritySettings, SubPlan, SubResult, SubView, SendReview, SwapReview, SwapStatus, SwapToken } from '../shared/types'
+import type { ActivityView, Currency, Env, HeldSend, HistoryView, PortfolioView, SecuritySettings, SubPlan, SubResult, SubView, BridgeAsset, BridgeReview, BridgeStatus, SendReview, SwapReview, SwapStatus, SwapToken } from '../shared/types'
 export interface IncomingEvent { risk?: RiskRating; assetId: string; network: string; networkLabel: string; symbol: string; name: string; amount: string; unverified: boolean; title: string; body: string }
 export interface RiskRating { level: 'low' | 'medium' | 'high' | 'unknown'; reasons: string[]; good: string[]; sources: string[]; checkedAt: number }
 export interface Profile { name: string; avatar: { kind: 'preset'; id: string } | { kind: 'image'; dataUrl: string } }
@@ -84,6 +84,11 @@ const api = {
   swapConfirm: (id: string) => call<{ id: string }>('swapConfirm', id),
   swapStatus: (id: string) => call<SwapStatus>('swapStatus', id),
   swapCancel: (id: string) => call('swapCancel', id),
+  bridgeAssets: () => call<BridgeAsset[]>('bridgeAssets'),
+  bridgeQuote: (p: { accountId: string; from: string; to: string; amount: string; recipient?: string; slippageBps?: number }) => call<BridgeReview>('bridgeQuote', p),
+  bridgeConfirm: (id: string) => call<{ id: string }>('bridgeConfirm', id),
+  bridgeStatus: (id: string) => call<BridgeStatus>('bridgeStatus', id),
+  bridgeCancel: (id: string) => call('bridgeCancel', id),
   dappStatus: () => call<{ listening: boolean; port: number; paired: boolean; connected: boolean; extensionDir: string }>('dappStatus'),
   dappCreatePairing: () => call<{ code: string }>('dappCreatePairing'),
   dappResetPairing: () => call('dappResetPairing'),

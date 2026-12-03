@@ -13,6 +13,7 @@ import { RiskService } from './risk'
 import { PanicService } from './panic'
 import { SendGate } from './limits'
 import { SubWalletService } from './subwallets'
+import { CrossChainService } from './crosschain'
 import { WatchService } from './watch'
 import { buildApi } from './api'
 import type { FilesPort } from './extra-api'
@@ -42,6 +43,7 @@ const activity = new ActivityService(state, safeAccounts, clientFor, safeCustom)
 const gate = new SendGate(svc, async r => portfolio.usdValue(r.network, r.contract, r.amountBase, r.decimals), () => Date.now())
 const send = new SendService(svc, activity, clientFor, safeCustom, () => Date.now(), undefined, gate)
 const sub = new SubWalletService(svc, portfolio, send)
+const cross = new CrossChainService(svc, send)
 const watch = new WatchService(state, prices)
 const panic = new PanicService(state, {
   lock: () => svc.lock(), clearClipboard: () => clipboard.clear(),
@@ -115,7 +117,7 @@ app.whenReady().then(() => {
     cb({ responseHeaders: { ...d.responseHeaders, ...(isDev ? {} : { 'Content-Security-Policy': [CSP] }) } }))
 
   const applyRpc = () => { try { setCustomRpc(svc.rpcOverrides()) } catch { setCustomRpc({}) } }
-  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, sub, watch, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u) })
+  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, sub, watch, cross, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u) })
   for (const ch of CHANNELS) {
     ipcMain.handle(`slint:${ch}`, async (e, ...args: unknown[]) => {
       if (!trustedSender(e)) throw new Error('Untrusted sender')
@@ -124,7 +126,7 @@ app.whenReady().then(() => {
     })
   }
   svc.onUnlock = () => { applyRpc(); if (preview === 'off') notify.start() }
-  svc.onLock = () => { notify.stop(); send.invalidateAll(); swap.invalidateAll(); dapp.onLock(); win?.webContents.send('slint:locked') }
+  svc.onLock = () => { notify.stop(); send.invalidateAll(); swap.invalidateAll(); cross.invalidateAll(); dapp.onLock(); win?.webContents.send('slint:locked') }
   notify.onIncoming = e => {
     win?.webContents.send('slint:incoming', e)
     if (Notification.isSupported()) { const n = new Notification({ title: e.title, body: e.body, icon: nativeImage.createFromPath(path.join(app.getAppPath(), 'build', 'icon.png')), silent: false }); n.on('click', () => { win?.show(); win?.focus() }); n.show() }

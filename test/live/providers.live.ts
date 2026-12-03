@@ -156,3 +156,13 @@ describe('live: trade verification lookups (TON usernames and payments)', () => 
     expect((await tonPayment(e.event_id, { ...base, to: t.sender.address })).ok).toBe(false)
   })
 })
+
+describe('live: cross-chain quotes (NEAR Intents, dry run, nothing is sent)', () => {
+  it('lists TON, ETH, SOL and BTC and prices TON -> ETH', async () => {
+    const { bridgeTokens, findBridgeToken, requestQuote } = await import('../../src/core/providers/intents')
+    const list = await bridgeTokens()
+    for (const id of ['ton:mainnet:native', 'ethereum:mainnet:native', 'solana:mainnet:native', 'bitcoin:mainnet:native']) expect(findBridgeToken(list, id), id).toBeTruthy()
+    const q = await requestQuote({ origin: findBridgeToken(list, 'ton:mainnet:native')!, dest: findBridgeToken(list, 'ethereum:mainnet:native')!, amount: 20_000_000_000n, refundTo: 'EQBfAN7LfaUYgXZNw5Wc7GBgkEX2yhuJ5ka95J1JJwXXf4a8', recipient: '0x1111111111111111111111111111111111111111', slippageBps: 100, deadlineMs: Date.now() + 30 * 60_000, dry: true })
+    expect(q.amountOut).toBeGreaterThan(0n)
+  }, 60_000)
+})

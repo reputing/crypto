@@ -26,7 +26,7 @@ export interface Prefs {
   bgDim: number; bgBlur: number     // custom background picture
 }
 export const NAV_ITEMS = [
-  { id: 'portfolio', label: 'Portfolio' }, { id: 'assets', label: 'Assets' }, { id: 'coins', label: 'All coins' }, { id: 'shop', label: 'Shop' }, { id: 'swap', label: 'Swap' }, { id: 'subwallets', label: 'Sub-wallets' }, { id: 'watch', label: 'Watchlist' }, { id: 'activity', label: 'Activity' }, { id: 'connections', label: 'Connections' },
+  { id: 'portfolio', label: 'Portfolio' }, { id: 'assets', label: 'Assets' }, { id: 'coins', label: 'All coins' }, { id: 'shop', label: 'Shop' }, { id: 'swap', label: 'Swap' }, { id: 'bridge', label: 'Cross-chain' }, { id: 'subwallets', label: 'Sub-wallets' }, { id: 'watch', label: 'Watchlist' }, { id: 'activity', label: 'Activity' }, { id: 'connections', label: 'Connections' },
   { id: 'accounts', label: 'Accounts' }, { id: 'contacts', label: 'Address book' }, { id: 'customize', label: 'Customize' }, { id: 'settings', label: 'Security' }
 ] as const
 export const DEFAULTS: Prefs = {

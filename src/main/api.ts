@@ -12,6 +12,7 @@ import type { Bridge } from './bridge'
 import type { RiskService } from './risk'
 import type { PanicService } from './panic'
 import type { SubWalletService } from './subwallets'
+import type { CrossChainService } from './crosschain'
 import type { WatchService } from './watch'
 import { buildExtraApi, type FilesPort } from './extra-api'
 import { validateAddress } from '../core/address'
@@ -26,7 +27,7 @@ const Str = (max = 200) => z.string().max(max)
 
 export interface ApiDeps {
   svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapFacade; updater: UpdaterService; version: string; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
-  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; watch: WatchService
+  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; cross: CrossChainService; watch: WatchService
   win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void
 }
 type Handler = (...a: unknown[]) => unknown | Promise<unknown>

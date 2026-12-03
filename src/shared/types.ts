@@ -123,3 +123,20 @@ export interface SwapReview {
 }
 export interface SwapStatus { id: string; steps: SwapStepView[]; finished: boolean; ok: boolean }
 export interface SwapToken { address: string; symbol: string; name: string; decimals: number; native: boolean; verified: boolean }
+
+// ---- Cross-chain swaps (NEAR Intents) ----
+export interface BridgeAsset { id: string; net: string; networkLabel: string; symbol: string; name: string; decimals: number; native: boolean }
+export interface BridgeReview {
+  id: string; expiresAt: number
+  account: { id: string; name: string; address: string }
+  sell: { symbol: string; decimals: number; amountBase: string; networkLabel: string }
+  buy: { symbol: string; decimals: number; expectedBase: string; minBase: string; networkLabel: string }
+  recipient: string; recipientIsOwn: boolean; depositAddress: string
+  timeEstimateSec: number | null; slippageBps: number; fee: { bps: number } | null
+  usdIn: number | null; usdOut: number | null; warnings: string[]
+}
+export interface BridgeStatus {
+  id: string; send: 'todo' | 'active' | 'done' | 'failed'; sendHash?: string; sendUrl?: string; error?: string
+  provider: 'WAITING' | 'PENDING_DEPOSIT' | 'KNOWN_DEPOSIT_TX' | 'PROCESSING' | 'SUCCESS' | 'REFUNDED' | 'FAILED' | 'INCOMPLETE_DEPOSIT' | 'UNKNOWN'
+  outHash?: string; outUrl?: string; finished: boolean; ok: boolean
+}

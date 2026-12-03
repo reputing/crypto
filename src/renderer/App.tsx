@@ -14,6 +14,7 @@ import { Create, Import, Unlock, Welcome } from './auth'
 import { CoinsPage } from './coins'
 import { ShopPage } from './shop'
 import { SubWalletsPage, WatchPage } from './moneyui'
+import { BridgePage } from './bridgeui'
 import { AddressBookPage } from './settingsui'
 import { SwapPage } from './swap'
 import { useHistory, useWalletData } from './data'
@@ -106,6 +107,7 @@ function Wallet({ preview, clean, accts, setAccts, onLock }: { preview: boolean;
   else if (page === 'assets') main = <AssetsPage pf={d.pf} onOpen={g => setGroupKey(g.key)} onRefresh={() => void d.refresh(true)} preview={preview} networks={networks} onAdded={() => void d.refresh(true)} riskOn={riskOn} setRiskOn={setRiskOn}/>
   else if (page === 'coins') main = <CoinsPage accts={accts} env={p.env} preview={preview} onReceive={(a, m) => setDlg({ kind: 'receive', asset: a, members: m })}/>
   else if (page === 'shop') main = <ShopPage preview={preview}/>
+  else if (page === 'bridge') main = <BridgePage accts={accts} assets={assets} env={p.env} preview={preview} onChanged={() => void d.refresh(true)}/>
   else if (page === 'subwallets') main = <SubWalletsPage accts={accts} assets={assets} env={p.env} preview={preview} onChanged={() => void d.refresh(true)}/>
   else if (page === 'watch') main = <WatchPage preview={preview}/>
   else if (page === 'swap') main = <SwapPage accts={accts} assets={assets} env={p.env} preview={preview} onChanged={() => void d.refresh(true)}/>
