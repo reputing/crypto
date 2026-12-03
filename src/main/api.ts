@@ -15,6 +15,8 @@ import type { PanicService } from './panic'
 import { buildExtraApi, type FilesPort } from './extra-api'
 import { validateAddress } from '../core/address'
 import { NETS } from '../core/networks'
+import { bitrefillUrl, SHOP_COUNTRIES, SHOP_SECTIONS } from '../core/shop'
+import { SHOP } from '../shared/fees'
 
 const Env = z.enum(['mainnet', 'testnet'])
 const Cur = z.enum(['USD', 'EUR', 'GBP'])
@@ -90,6 +92,8 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     panicGet: w(none, () => ({ key: d.panic.accelerator })),
     panicSet: w(z.tuple([Str(40)]), ([k]) => { d.panic.setKey(k); return { key: d.panic.accelerator } }),
     panicNow: w(none, () => { d.panic.trigger() }),
+    shopInfo: () => ({ countries: SHOP_COUNTRIES, earns: !!SHOP.bitrefillRef }),
+    shopOpen: (...a) => { const [section, country] = z.tuple([z.enum(SHOP_SECTIONS), Str(2)]).parse(a); d.openExternal(bitrefillUrl(section, country, SHOP.bitrefillRef)) },
     showExtensionFolder: () => { d.showItem(d.extensionDir) },
     winMinimize: () => { d.win()?.minimize() },
     winToggleMaximize: () => { const x = d.win(); if (!x) return false; if (x.isMaximized()) x.unmaximize(); else x.maximize(); return x.isMaximized() },

@@ -32,10 +32,13 @@ export class EndpointPool {
         return v
       } catch (e) {
         last = ac.signal.aborted ? new Error(`timeout after ${timeout}ms`) : e
-        // 4xx other than 429 means the request itself is wrong: do not punish the endpoint
+        // A 4xx usually means the request itself is wrong (stop, another endpoint would say the same). But 401, 403, 408 and 429 are
+        // the ENDPOINT refusing us (key required, method blocked, rate limit): try the next one. This was the "Solana does not work"
+        // bug: publicnode answers 403 to getTokenAccountsByOwner, and that single 403 used to end the whole call.
         const status = (e as { status?: number }).status
-        if (!(status && status >= 400 && status < 500 && status !== 429)) { h.fails++; h.cooldownUntil = this.clock() + Math.min(60_000, 1000 * 2 ** Math.min(h.fails, 6)) }
-        else if (status !== 429) throw e
+        const requestFault = !!status && status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status)
+        if (requestFault) throw e
+        h.fails++; h.cooldownUntil = this.clock() + Math.min(60_000, 1000 * 2 ** Math.min(h.fails, 6))
       } finally { clearTimeout(timer) }
     }
     throw last instanceof Error ? last : new Error(String(last))

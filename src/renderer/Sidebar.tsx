@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeftRight, Handshake, BookUser, Coins, History, Layers, LayoutGrid, Lock, Moon, Palette, Plug, ShieldCheck, Sun } from 'lucide-react'
+import { ArrowLeftRight, Handshake, BookUser, Coins, History, Layers, CircleDollarSign, ShoppingBag, LayoutGrid, Lock, Moon, Palette, Plug, ShieldCheck, Sun } from 'lucide-react'
 import cat from './assets/slint-logo.png'
 import { NAV_ITEMS, usePrefs } from './prefs'
 import { Avatar, useProfile } from './settingsui'
 
-const ICONS: Record<string, typeof Coins> = { portfolio: LayoutGrid, assets: Coins, swap: ArrowLeftRight, trades: Handshake, activity: History, connections: Plug, accounts: Layers, contacts: BookUser, customize: Palette, settings: ShieldCheck }
+const ICONS: Record<string, typeof Coins> = { portfolio: LayoutGrid, assets: Coins, coins: CircleDollarSign, shop: ShoppingBag, swap: ArrowLeftRight, trades: Handshake, activity: History, connections: Plug, accounts: Layers, contacts: BookUser, customize: Palette, settings: ShieldCheck }
 
 /**
  * Dynamic sidebar: hidden (peeks when you touch the left edge or focus it), rail (icons) or expanded (labels).

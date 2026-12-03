@@ -22,3 +22,11 @@ h1,h2,h3{margin:0;font-weight:var(--w-bold)}
 .bg-photo{position:fixed;inset:-24px;z-index:0;pointer-events:none;background-size:cover;background-position:center;filter:blur(var(--bg-blur,0px))}
 .bg-photo::after{content:'';position:absolute;inset:0;background:rgb(12 4 16 / var(--bg-dim,.35))}
 .avatar{flex:none}
+
+/* One slim, rounded scrollbar everywhere (the default grey track looked out of place on the glass). Not combined with scrollbar-color,
+   which would switch Chromium back to the native bar and ignore these. */
+*::-webkit-scrollbar{width:12px;height:12px}
+*::-webkit-scrollbar-track,*::-webkit-scrollbar-corner{background:transparent}
+*::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);border-radius:999px;border:4px solid transparent;background-clip:content-box;min-height:36px}
+*::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.4);background-clip:content-box}
+*::-webkit-scrollbar-button{display:none}

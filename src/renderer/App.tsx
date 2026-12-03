@@ -11,6 +11,8 @@ import { groupAssets, unverifiedAsGroup, type AssetGroup } from './assets'
 import { ReceiveDialog, SendDialog } from './dialogs'
 import { ConnectionsPage, DappApproval, usePending } from './dappui'
 import { Create, Import, Unlock, Welcome } from './auth'
+import { CoinsPage } from './coins'
+import { ShopPage } from './shop'
 import { AddressBookPage } from './settingsui'
 import { SwapPage } from './swap'
 import { TradesPage } from './trades'
@@ -102,6 +104,8 @@ function Wallet({ preview, clean, accts, setAccts, onLock }: { preview: boolean;
     onSend={() => setDlg({ kind: 'send', asset: null })} onReceive={() => setDlg({ kind: 'receive', asset: null })} onRefresh={() => void d.refresh(true)}
     onOpenAsset={g => setGroupKey(g.key)} onOpenActivity={() => go('activity')} onOpenUnverified={() => go('assets')}/>
   else if (page === 'assets') main = <AssetsPage pf={d.pf} onOpen={g => setGroupKey(g.key)} onRefresh={() => void d.refresh(true)} preview={preview} networks={networks} onAdded={() => void d.refresh(true)} riskOn={riskOn} setRiskOn={setRiskOn}/>
+  else if (page === 'coins') main = <CoinsPage accts={accts} env={p.env} preview={preview} onReceive={(a, m) => setDlg({ kind: 'receive', asset: a, members: m })}/>
+  else if (page === 'shop') main = <ShopPage preview={preview}/>
   else if (page === 'swap') main = <SwapPage accts={accts} assets={assets} env={p.env} preview={preview} onChanged={() => void d.refresh(true)}/>
   else if (page === 'trades') main = <TradesPage accts={accts} preview={preview}/>
   else if (page === 'activity') main = <ActivityPage act={d.act} onRefresh={() => void d.refresh(true)} preview={preview} utc={preview}/>

@@ -8,7 +8,7 @@ export const CHANNELS = [
   'contacts', 'contactSave', 'contactDelete', 'customTokens', 'customTokenAdd', 'customTokenRemove', 'rpcGet', 'rpcSet', 'backupExport', 'backupImport', 'tonPreview', 'tonImport', 'keyPreview', 'keyImport', 'removeAccount', 'networks', 'settingsGet', 'settingsSet', 'riskRate',
   'updateGet', 'updateCheck', 'updateDownload', 'updateInstall', 'updateAuto',
   'dappStatus', 'dappCreatePairing', 'dappResetPairing', 'dappSessions', 'dappDisconnect', 'dappPending', 'dappApprove', 'dappReject', 'showExtensionFolder',
-  'securityGet', 'securitySet', 'heldList', 'heldCancel', 'panicGet', 'panicSet', 'panicNow',
+  'securityGet', 'securitySet', 'heldList', 'heldCancel', 'panicGet', 'panicSet', 'panicNow', 'shopInfo', 'shopOpen',
   'winMinimize', 'winToggleMaximize', 'winClose', 'openExplorer'
 ] as const
 export type Channel = (typeof CHANNELS)[number]

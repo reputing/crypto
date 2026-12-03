@@ -10,4 +10,10 @@ export const FEES = {
   evmAddress: '' as string,     // <- set to your receiving address, e.g. '0xAbC...' (checked for a valid EIP-55 format at startup)
   tonAddress: '' as string      // <- your TON receiving address for fees on TON swaps (user-friendly format, UQ... or EQ...)
 }
+/**
+ * Bitrefill (gift cards, eSIMs, phone refills paid in crypto). Slint's share comes from Bitrefill's affiliate programme:
+ * links carry your referral code and Bitrefill pays you a commission; the shopper pays the same price as on bitrefill.com.
+ * Leave it empty and links open plain Bitrefill pages (nothing is earned and the shop page says so).
+ */
+export const SHOP = { bitrefillRef: '' as string }
 export const MAX_SWAP_FEE_BPS = 1000 // hard ceiling so a typo can never take more than 10%

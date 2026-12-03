@@ -1,12 +1,24 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Currency, HistoryPoint } from '../../shared/types'
-import { fmtCompact, fmtFiat } from '../../shared/format'
+import { fmtFiat } from '../../shared/format'
 
 export interface ChartProps {
   points: HistoryPoint[]; hidden: boolean; currency: Currency; style: 'smooth' | 'straight' | 'steps'; fill: boolean
   rangeDays: number; utc?: boolean; label: string
 }
 const M = { left: 63, right: 13, top: 7, bottom: 43 }
+const SYM = { USD: '$', EUR: '€', GBP: '£' } as const
+/**
+ * Axis labels for one scale. Every tick uses the same number of decimals (the old formatter printed "$0.0300 ... $0"),
+ * and the decimals follow the tick step, so a $0.44 wallet reads $0.40 / $0.50 instead of four-decimal noise.
+ */
+export function axisLabel(v: number, step: number, cur: Currency, top = Math.abs(v)): string {
+  const sym = SYM[cur] ?? '$'; const a = Math.abs(v); const sign = v < 0 ? '-' : ''
+  if (a === 0) return `${sym}0`
+  const decFor = (s: number) => (Number.isInteger(+s.toFixed(6)) ? 0 : Math.min(6, Math.max(1, Math.ceil(-Math.log10(s % 1 ? s - Math.floor(s) : s) - 1e-9))))
+  if (top >= 1000) { const [d, u] = top >= 1e6 ? [1e6, 'M'] : [1e3, 'K']; return `${sign}${sym}${(a / d).toFixed(decFor(step / d))}${u}` }
+  return `${sign}${sym}${a.toFixed(step >= 1 ? decFor(step) : Math.min(6, Math.max(2, Math.ceil(-Math.log10(step) - 1e-9))))}`
+}
 
 /** Fritsch-Carlson monotone cubic: smooth without inventing peaks that are not in the data. */
 function monotone(p: [number, number][]): string {
@@ -62,7 +74,9 @@ export function Chart(p: ChartProps) {
     if (pts.length < 2) return null
     const t0 = pts[0].t, t1 = pts[pts.length - 1].t
     const sc = niceScale(Math.min(...pts.map(x => x.v)), Math.max(...pts.map(x => x.v)))
-    const px0 = M.left, px1 = w - M.right, py0 = M.top, py1 = h - M.bottom
+    // The left margin grows with the widest label so wide numbers never touch the axis or get clipped.
+    const widest = Math.max(...[sc.lo, sc.hi].map(v => axisLabel(v, sc.step, p.currency, Math.max(Math.abs(sc.lo), Math.abs(sc.hi))).length))
+    const px0 = Math.max(M.left, Math.ceil(widest * 7.2) + 22), px1 = w - M.right, py0 = M.top, py1 = h - M.bottom
     const X = (t: number) => px0 + ((t - t0) / (t1 - t0)) * (px1 - px0)
     const Y = (v: number) => py1 - ((v - sc.lo) / (sc.hi - sc.lo)) * (py1 - py0)
     const xy: [number, number][] = pts.map(q => [X(q.t), Y(q.v)])
@@ -75,7 +89,7 @@ export function Chart(p: ChartProps) {
     const xTicks: number[] = []; for (let t = plan.start; t <= t1 + 1; t += plan.step) xTicks.push(t)
     if (plan.fmt !== 'hour' && t1 - xTicks[xTicks.length - 1] > 0.3 * plan.step) xTicks.push(t1)
     return { t0, t1, X, Y, xy, line, yTicks, xTicks, plan, px0, px1, py0, py1, sc }
-  }, [p.points, p.style, w, h])
+  }, [p.points, p.style, p.currency, w, h])
 
   if (!g) return <div ref={ref} className="chart-box" />
   const fmtX = (t: number) => {
@@ -103,7 +117,7 @@ export function Chart(p: ChartProps) {
         <line className="axis" x1={g.px0} x2={g.px0} y1={g.py0} y2={g.py1}/>
         <line className="axis" x1={g.px0} x2={g.px1 + 4} y1={g.py1} y2={g.py1}/>
         {g.yTicks.map(v => (
-          <text key={v} className="ytick" x={g.px0 - 14} y={g.Y(v) + 0.5} textAnchor="end" dominantBaseline="middle">{p.hidden ? '•••' : fmtCompact(v, p.currency)}</text>
+          <text key={v} className="ytick" x={g.px0 - 14} y={g.Y(v) + 0.5} textAnchor="end" dominantBaseline="middle">{p.hidden ? '•••' : axisLabel(v, g.sc.step, p.currency, Math.max(Math.abs(g.sc.lo), Math.abs(g.sc.hi)))}</text>
         ))}
         {g.xTicks.map((t, i) => {
           const x = g.X(t); const lastTick = i === g.xTicks.length - 1 && g.xTicks.length > 2 && w - M.right - x < 20

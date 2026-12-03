@@ -1,7 +1,11 @@
 .titlebar{position:fixed;top:0;left:0;right:0;height:51px;z-index:60;-webkit-app-region:drag;display:flex;align-items:flex-start}
-.tb-controls{position:absolute;right:0;top:-4px;display:flex;gap:10px;padding-right:0}
-.tb-btn{all:unset;box-sizing:border-box;display:grid;place-items:center;width:32px;height:22px;border-radius:7px;color:var(--ink);cursor:pointer;-webkit-app-region:no-drag;opacity:.9}
+.tb-controls{position:absolute;right:10px;top:8px;display:flex;gap:4px}
+.tb-btn{all:unset;box-sizing:border-box;display:grid;place-items:center;width:36px;height:26px;border-radius:8px;color:var(--ink);cursor:pointer;-webkit-app-region:no-drag;opacity:.9;transition:background .15s}
 .tb-btn:hover{background:rgba(255,255,255,.1)}.tb-close:hover{background:#c43b5a;color:#fff}
+/* The global focus ring is a rounded outline with a 2px offset, which drew a pink ellipse around a clicked window button. Inside the button instead, keyboard only. */
+.tb-btn:focus{outline:none}.tb-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:8px}
+.side-nav button:focus,.side-foot button:focus{outline:none}.side-nav button:focus-visible,.side-foot button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:13px}
+.side-nav button.on:hover{background:transparent}
 .tb-side{position:absolute;left:12px;top:14px;width:26px;height:26px;color:var(--ink2)}
 .tb-label{position:absolute;left:50%;top:6px;transform:translateX(-50%);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);pointer-events:none}
 .app{position:relative;height:100%;display:flex}
@@ -30,11 +34,14 @@
 .side-nav svg,.side-foot svg{flex:none}
 .side-glide{position:absolute;left:0;right:0;top:0;height:42px;border-radius:13px;background:var(--seg-on);border:1px solid var(--card-edge);transform:translateY(calc(var(--i)*46px));transition:transform .4s var(--ease-jelly)}
 .side-foot{display:grid;gap:4px}
+/* The nav scrolls (scrollbar hidden) so a short window never clips the last pages or the footer buttons. */
+.side-inner{display:flex;flex-direction:column}.side-brand,.side-me,.side-foot{flex:none}.sp{flex:1 0 8px}
+.side-nav{flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}.side-nav::-webkit-scrollbar{display:none}
 .badge{margin-left:auto;font-style:normal;font-size:11px;font-weight:var(--w-bold);min-width:19px;height:19px;border-radius:999px;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);padding:0 5px}
 .side-inner.closed .badge{position:absolute;right:6px;top:4px}
 
 /* pages */
-.page{position:relative;z-index:1;height:100%;overflow-y:auto;padding:0 18px 22px 7px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+.page{position:relative;z-index:1;height:100%;overflow-y:auto;padding:0 18px 22px 7px}
 .page-in{max-width:980px;margin:0 auto;padding:22px 26px 28px;min-height:calc(100% - 4px)}
 .page-in.panel{margin-top:2px}
 .page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}

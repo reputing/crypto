@@ -7,9 +7,10 @@ import { findToken, unverifiedFor, verifiedFor } from '../core/tokens'
 import { evmBalances, solBalances, tonBalances, utxoBalance, pools } from '../core/providers/chains'
 import type { PriceProvider, Quote } from '../core/providers/prices'
 import type { AccountMeta, CustomToken } from './service'
+import { cleanSeries } from '../shared/series'
 
 interface Held { id: string; address: string; symbol: string; name: string; decimals: number; dp: number; color: string; stable?: boolean; cc?: string; group?: string; source: AssetView['source']; listed: boolean; balance: string }
-interface NetEntry { asOf: number; native: string; held: Held[]; unvAsOf?: number }
+interface NetEntry { asOf: number; native: string; held: Held[]; unvAsOf?: number; warn?: string }
 const UNVERIFIED_EVERY_MS = 10 * 60_000
 
 export class PortfolioService {
@@ -52,6 +53,9 @@ export class PortfolioService {
       return { asOf: this.now(), native: native.toString(), held, unvAsOf: unvDue ? this.now() : prev?.unvAsOf }
     } else if (net.family === 'solana') {
       const r = await solBalances(net.key, address); native = r.native
+      if (r.tokensOk === false) { // SOL is live; the token balances could not be read, so keep the last known ones and say so
+        return { asOf: this.now(), native: native.toString(), held: (prev?.held ?? []).map(h => h), warn: 'Token balances on Solana could not be read right now (public nodes limit this). SOL is live; tokens show their last known values.' }
+      }
       for (const [mint, v] of Object.entries(r.mints)) {
         if (v.amount === 0n) continue
         const t = findToken(net.key, mint)
@@ -80,7 +84,7 @@ export class PortfolioService {
         const key = `${net.key}|${address}`
         const running = this.inflight.get(key); if (running) { jobs.push(running); continue }
         const p = (async () => {
-          try { this.entries.set(key, await this.readNet(net, address, this.entries.get(key))); this.errors.delete(key) }
+          try { const e = await this.readNet(net, address, this.entries.get(key)); this.entries.set(key, e); if (e.warn) this.errors.set(key, e.warn); else this.errors.delete(key) }
           catch (e) { this.errors.set(key, (e as Error).message.slice(0, 140)) }
         })().finally(() => this.inflight.delete(key))
         this.inflight.set(key, p); jobs.push(p)
@@ -185,7 +189,7 @@ export class PortfolioService {
   }
   history(env: Env, currency: Currency, from: number, to: number): HistoryView {
     if (env !== 'mainnet') return { kind: 'snapshots', points: [], note: 'Test networks have no market value, so there is no value history.' }
-    const pts = (this.readHist()[currency] ?? []).filter(p => p.t >= from && p.t <= to)
+    const pts = cleanSeries((this.readHist()[currency] ?? []).filter(p => p.t >= from && p.t <= to))
     return { kind: 'snapshots', points: pts, note: pts.length < 2 ? 'Slint records a value snapshot each time balances refresh while the app is open. Keep it running and this chart fills in.' : 'Snapshots recorded by Slint on this device.' }
   }
   async marketHistory(ticker: string, currency: Currency, days: number): Promise<HistoryView> {

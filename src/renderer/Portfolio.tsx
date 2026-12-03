@@ -158,13 +158,15 @@ export function TxRow({ i, hidden, utc }: { i: ActivityItem; hidden: boolean; ut
   const { p } = usePrefs()
   const inn = i.direction === 'in'
   const short = fmtUnits(i.amountBase, i.decimals, Math.min(i.dp, 4))
-  const amt = `${inn ? '+' : '−'}${short.startsWith('<') ? fmtUnits(i.amountBase, i.decimals, Math.min(i.dp, 8)) : short} ${i.symbol}`
+  // "(unverified)" is a status, not part of the symbol: keeping it in the amount made rows overflow into the icon.
+  const unv = /\s*\(unverified\)\s*$/i.test(i.symbol); const sym = i.symbol.replace(/\s*\(unverified\)\s*$/i, '')
+  const amt = `${inn ? '+' : '−'}${short.startsWith('<') ? fmtUnits(i.amountBase, i.decimals, Math.min(i.dp, 8)) : short} ${sym}`
   const bad = i.status === 'failed' || i.status === 'unknown'
   return (
     <li className="tx">
       <span className={`tx-ic ${inn ? 'in' : 'out'}`}>{inn ? <ArrowDown size={22} strokeWidth={1.8}/> : <ArrowUp size={22} strokeWidth={1.8}/>}</span>
       <span className="tx-main"><b>{inn ? 'Received' : 'Sent'}{i.status !== 'confirmed' && <em className={`st ${bad ? 'bad' : ''}`}>{i.status}</em>}</b><small>{fmtWhen(i.at, utc)}</small></span>
-      <span className="tx-amt"><b className={`num ${inn ? 'up' : 'down'}`}>{hidden ? HIDDEN : amt}</b><small className="num">{hidden ? HIDDEN : i.fiat !== null ? `${inn ? '+' : '−'}${fmtFiat(i.fiat, p.currency)}` : (i.status === 'confirmed' ? 'Confirmed' : i.status)}</small></span>
+      <span className="tx-amt"><b className={`num ${inn ? 'up' : 'down'}`}>{hidden ? HIDDEN : amt}</b><small className="num">{hidden ? HIDDEN : i.fiat !== null ? `${inn ? '+' : '−'}${fmtFiat(i.fiat, p.currency)}` : (unv ? 'Unverified token' : i.status === 'confirmed' ? 'Confirmed' : i.status)}</small></span>
     </li>
   )
 }

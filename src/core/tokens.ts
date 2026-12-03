@@ -20,6 +20,47 @@ const USDT = (address: string, decimals = 6): Row => ({ address, symbol: 'USDT',
 const DAI = (address: string): Row => ({ address, symbol: 'DAI', name: 'Dai', decimals: 18, cc: 'DAI', dp: 2, color: '#f5ac37', stable: true })
 const WETH = (address: string): Row => ({ address, symbol: 'WETH', name: 'Wrapped Ether', decimals: 18, cc: 'ETH', dp: 6, color: '#8a92b2' })
 
+
+/** Compact row for the default asset catalogue: [address, symbol, name, decimals, colour, display precision]. */
+type Def = [string, string, string, number, string, number?]
+const rows = (defs: Def[]): Row[] => defs.map(([address, symbol, name, decimals, color, dp]) => ({ address, symbol, name, decimals, cc: symbol, dp: dp ?? Math.min(decimals, 4), color }))
+/** More verified Ethereum tokens so the default asset list is broad. Every address and decimals value is checked on chain by `npm run verify:tokens`. */
+const ETH_MORE = rows([
+  ['0x455e53CBB86018Ac2B8092FdCd39d8444aFFC3F6', 'POL', 'POL (Polygon, on Ethereum)', 18, '#8247e5'],
+  ['0xC011a73ee8576Fb46F5E1c5751cA3B9Fe0af2a6F', 'SNX', 'Synthetix', 18, '#00d1ff'],
+  ['0xc00e94Cb662C3520282E6f5717214004A7f26888', 'COMP', 'Compound', 18, '#00d395'],
+  ['0x6B3595068778DD592e39A122f4f5a5cF09C90fE2', 'SUSHI', 'SushiSwap', 18, '#fa52a0'],
+  ['0x111111111117dC0aa78b770fA6A738034120C302', '1INCH', '1inch', 18, '#1b314f'],
+  ['0xba100000625a3754423978a60c9317c58a424e3D', 'BAL', 'Balancer', 18, '#1e1e1e'],
+  ['0x0bc529c00C6401aEF6D220BE8C6Ea1667F6Ad93e', 'YFI', 'yearn.finance', 18, '#006ae3'],
+  ['0x0D8775F648430679A709E98d2b0Cb6250d2887EF', 'BAT', 'Basic Attention Token', 18, '#ff5000'],
+  ['0xE41d2489571d322189246DaFA5ebDe1F4699F498', 'ZRX', '0x Protocol', 18, '#302c2c'],
+  ['0xBBbbCA6A901c926F240b89EacB641d8Aec7AEafD', 'LRC', 'Loopring', 18, '#2ab6f6'],
+  ['0x6De037ef9aD2725EB40118Bb1702EBb27e4Aeb24', 'RENDER', 'Render', 18, '#cf1011'],
+  ['0xF57e7e7C23978C3cAEC3C3548E3D615c346e79fF', 'IMX', 'Immutable', 18, '#17b5cb'],
+  ['0x3845badAde8e6dFF049820680d1F14bD3903a5d0', 'SAND', 'The Sandbox', 18, '#04adef'],
+  ['0x0F5D2fB29fb7d3CFeE444a200298f468908cC942', 'MANA', 'Decentraland', 18, '#ff2d55'],
+  ['0xBB0E17EF65F82Ab018d8EDd776e8DD940327B28b', 'AXS', 'Axie Infinity', 18, '#0055d5'],
+  ['0x4d224452801ACEd8B2F0aebE155379bb5D594381', 'APE', 'ApeCoin', 18, '#0054f9'],
+  ['0xd1d2Eb1B1e90B638588728b4130137D262C87cae', 'GALA', 'Gala', 8, '#1a1a1a'],
+  ['0x3506424F91fD33084466F402d5D97f05F8e3b4AF', 'CHZ', 'Chiliz', 18, '#cd0124'],
+  ['0xF629cBd94d3791C9250152BD8dfBDF380E2a3B9c', 'ENJ', 'Enjin Coin', 18, '#624dbf'],
+  ['0xfAbA6f8e4a5E8Ab82F62fe7C39859FA577269BE3', 'ONDO', 'Ondo', 18, '#1b1b1b'],
+  ['0xFe0c30065B384F05761f15d0CC899D4F9F9Cc0eB', 'ETHFI', 'Ether.fi', 18, '#6a5acd'],
+  ['0xec53bF9167f50cDEB3Ae105f56099aaaB9061F83', 'EIGEN', 'EigenLayer', 18, '#1a0c6d'],
+  ['0x163f8C2467924be0ae7B5347228CABF260318753', 'WLD', 'Worldcoin', 18, '#2b2b2b'],
+  ['0xcf0C122c6b73ff809C693DB761e7BaeBe62b6a2E', 'FLOKI', 'Floki', 9, '#f0a500', 0]
+])
+/** Binance-Peg tokens on BNB Chain: real BEP-20 tokens that track coins whose own chains Slint does not support yet. Labelled as pegs everywhere. */
+const peg = (address: string, symbol: string, name: string, decimals: number, color: string): Row => ({ address, symbol, name: `${name} (Binance-Peg)`, decimals, cc: symbol, dp: Math.min(decimals, 4), color })
+const BSC_MORE: Row[] = [
+  { address: '0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82', symbol: 'CAKE', name: 'PancakeSwap', decimals: 18, cc: 'CAKE', dp: 4, color: '#d1884f' },
+  peg('0x1D2F0da169ceB9fC7B3144628dB156f3F6c60dBE', 'XRP', 'XRP', 18, '#23292f'), peg('0x3EE2200Efb3400fAbB9AacF31297cBdD1d435D47', 'ADA', 'Cardano', 18, '#0033ad'),
+  peg('0xbA2aE424d960c26247Dd6c32edC70B295c744C43', 'DOGE', 'Dogecoin', 8, '#c2a633'), peg('0x7083609fCE4d1d8Dc0C979AAb8c869Ea2C873402', 'DOT', 'Polkadot', 18, '#e6007a'),
+  peg('0xCE7de646e7208a4Ef112cb6ed5038FA6cC6b12e3', 'TRX', 'TRON', 6, '#ff060a'), peg('0x0Eb3a705fc54725037CC9e008bDede697f62F335', 'ATOM', 'Cosmos', 18, '#2e3148'),
+  peg('0x0D8Ce2A99Bb6e3B7Db580eD848240e4a0F9aE153', 'FIL', 'Filecoin', 18, '#0090ff')
+]
+
 export const VERIFIED: TokenDef[] = [
   ...mk('ethereum', [
     USDC('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'), USDT('0xdAC17F958D2ee523a2206206994597C13D831ec7'), DAI('0x6B175474E89094C44Da98b954EedeAC495271d0F'),
@@ -41,6 +82,7 @@ export const VERIFIED: TokenDef[] = [
     { address: '0x95aD61b0a150d79219dCF64E1E6Cc01f0B64C4cE', symbol: 'SHIB', name: 'Shiba Inu', decimals: 18, cc: 'SHIB', dp: 0, color: '#e42d22' },
     { address: '0x6982508145454Ce325dDbE47a25d4ec3d2311933', symbol: 'PEPE', name: 'Pepe', decimals: 18, cc: 'PEPE', dp: 0, color: '#3e8b3a' }
   ]),
+  ...mk('ethereum', ETH_MORE),
   ...mk('base', [USDC('0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'), USDT('0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2'), DAI('0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb'), WETH('0x4200000000000000000000000000000000000006'),
     { address: '0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf', symbol: 'cbBTC', name: 'Coinbase Wrapped BTC', decimals: 8, cc: 'BTC', dp: 8, color: '#2c5ff6' }]),
   ...mk('optimism', [USDC('0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85'), USDT('0x94b008aA00579c1307B0EF2c499aD98a8ce58e58'), DAI('0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1'), WETH('0x4200000000000000000000000000000000000006'),
@@ -53,6 +95,7 @@ export const VERIFIED: TokenDef[] = [
   ...mk('bsc', [USDC('0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d', 18), USDT('0x55d398326f99059fF775485246999027B3197955', 18),
     { address: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c', symbol: 'WBNB', name: 'Wrapped BNB', decimals: 18, cc: 'BNB', dp: 6, color: '#f3ba2f' },
     { address: '0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c', symbol: 'BTCB', name: 'Binance-Peg BTCB', decimals: 18, cc: 'BTC', dp: 8, color: '#f7931a' }]),
+  ...mk('bsc', BSC_MORE),
   ...mk('avalanche', [USDC('0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E'), USDT('0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7'),
     { address: '0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7', symbol: 'WAVAX', name: 'Wrapped AVAX', decimals: 18, cc: 'AVAX', dp: 6, color: '#e84142' }]),
   ...mk('sepolia', [{ ...USDC('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'), cc: undefined, name: 'USD Coin (Sepolia)' },

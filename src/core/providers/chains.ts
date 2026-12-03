@@ -54,19 +54,25 @@ export const solRpc = (key: string, method: string, params: unknown[]) => pools.
 })
 export const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 export const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
+/**
+ * SOL itself comes from any node. Token accounts are an "indexed" request that most free public nodes refuse (publicnode wants a
+ * token), so they can fail while the SOL balance is fine. In that case the SOL balance is still returned, with `tokensOk: false`,
+ * and the caller keeps the last known token balances instead of blanking the whole network.
+ */
 export async function solBalances(key: string, owner: string) {
   const [bal, a, b] = await Promise.all([
     solRpc(key, 'getBalance', [owner, { commitment: 'confirmed' }]),
-    solRpc(key, 'getTokenAccountsByOwner', [owner, { programId: TOKEN_PROGRAM }, { encoding: 'jsonParsed', commitment: 'confirmed' }]),
-    solRpc(key, 'getTokenAccountsByOwner', [owner, { programId: TOKEN_2022_PROGRAM }, { encoding: 'jsonParsed', commitment: 'confirmed' }])
+    solRpc(key, 'getTokenAccountsByOwner', [owner, { programId: TOKEN_PROGRAM }, { encoding: 'jsonParsed', commitment: 'confirmed' }]).catch(() => null),
+    solRpc(key, 'getTokenAccountsByOwner', [owner, { programId: TOKEN_2022_PROGRAM }, { encoding: 'jsonParsed', commitment: 'confirmed' }]).catch(() => null)
   ])
+  const tokensOk = !!a && !!b
   const mints: Record<string, { amount: bigint; decimals: number }> = {}
-  for (const acc of [...a.value, ...b.value]) {
+  for (const acc of [...(a?.value ?? []), ...(b?.value ?? [])]) {
     const info = acc.account.data.parsed.info
     const cur = mints[info.mint]?.amount ?? 0n
     mints[info.mint] = { amount: cur + BigInt(info.tokenAmount.amount), decimals: info.tokenAmount.decimals }
   }
-  return { native: BigInt(bal.value), mints }
+  return { native: BigInt(bal.value), mints, tokensOk }
 }
 
 // ---------------------------------------------------------------- TON (toncenter v2/v3 style APIs)
