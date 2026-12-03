@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, BookUser, Coins, History, Layers, Receipt, Sprout, CreditCard, Wallet, Bell, CircleDollarSign, ShoppingBag, LayoutGrid, Lock, Moon, Palette, Plug, ShieldCheck, Sun } from 'lucide-react'
 import cat from './assets/slint-logo.png'
-import { NAV_ITEMS, usePrefs } from './prefs'
+import { NAV_ITEMS, usePrefs, useT } from './prefs'
 import { Avatar, useProfile } from './settingsui'
 
 const ICONS: Record<string, typeof Coins> = { portfolio: LayoutGrid, assets: Coins, coins: CircleDollarSign, subwallets: Wallet, bridge: ArrowLeftRight, earn: Sprout, buy: CreditCard, pnl: Receipt, watch: Bell, shop: ShoppingBag, swap: ArrowLeftRight, activity: History, connections: Plug, accounts: Layers, contacts: BookUser, customize: Palette, settings: ShieldCheck }
@@ -11,7 +11,7 @@ const ICONS: Record<string, typeof Coins> = { portfolio: LayoutGrid, assets: Coi
  * Pinned modes push the content; hidden mode overlays it, so the portfolio keeps its exact composition.
  */
 export function Sidebar({ page, setPage, pending, onLock, locked, preview }: { page: string; setPage: (p: string) => void; pending: number; onLock: () => void; locked: boolean; preview: boolean }) {
-  const { p, set } = usePrefs()
+  const { p, set } = usePrefs(); const t = useT()
   const profile = useProfile(preview)
   const [peek, setPeek] = useState(false)
   const ref = useRef<HTMLElement>(null)
@@ -38,8 +38,8 @@ export function Sidebar({ page, setPage, pending, onLock, locked, preview }: { p
             {items.map(n => {
               const Ic = ICONS[n.id]
               return (
-                <button key={n.id} className={page === n.id ? 'on' : ''} aria-current={page === n.id ? 'page' : undefined} title={n.label} onClick={() => { setPage(n.id); if (p.sidebar === 'hidden') setPeek(false) }}>
-                  <Ic size={19} strokeWidth={1.7}/><span className="lbl">{n.label}</span>
+                <button key={n.id} className={page === n.id ? 'on' : ''} aria-current={page === n.id ? 'page' : undefined} title={t(n.label)} onClick={() => { setPage(n.id); if (p.sidebar === 'hidden') setPeek(false) }}>
+                  <Ic size={19} strokeWidth={1.7}/><span className="lbl">{t(n.label)}</span>
                   {n.id === 'activity' && pending > 0 && <em className="badge" aria-label={`${pending} pending`}>{pending}</em>}
                 </button>
               )

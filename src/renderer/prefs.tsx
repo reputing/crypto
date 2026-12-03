@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Currency, Env } from '../shared/types'
+import { detectLang, translate, type Lang } from './i18n'
 
 export type RangeKey = '1D' | '7D' | '30D' | '90D' | '1Y'
 export interface Prefs {
@@ -24,6 +25,7 @@ export interface Prefs {
   range: RangeKey
   txDetails: boolean                 // show the full receipt (TXID, explorer, destination tag, confirmations) after sending
   bgDim: number; bgBlur: number     // custom background picture
+  lang: Lang                         // interface language; English text is the fallback for anything untranslated
 }
 export const NAV_ITEMS = [
   { id: 'portfolio', label: 'Portfolio' }, { id: 'assets', label: 'Assets' }, { id: 'coins', label: 'All coins' }, { id: 'shop', label: 'Shop' }, { id: 'swap', label: 'Swap' }, { id: 'bridge', label: 'Cross-chain' }, { id: 'earn', label: 'Staking' }, { id: 'buy', label: 'Buy and sell' }, { id: 'pnl', label: 'Gains and taxes' }, { id: 'subwallets', label: 'Sub-wallets' }, { id: 'watch', label: 'Watchlist' }, { id: 'activity', label: 'Activity' }, { id: 'connections', label: 'Connections' },
@@ -32,7 +34,7 @@ export const NAV_ITEMS = [
 export const DEFAULTS: Prefs = {
   theme: 'blackberry', accent: '', blur: 14, glass: 1, radius: 'modest', density: 'comfortable', fontScale: 1, motion: 'full',
   clasp: true, charm: true, folds: 1, sidebar: 'hidden', navOrder: NAV_ITEMS.map(n => n.id), navHidden: [], layout: 'comfortable', hideBalance: false, hiddenAssets: [],
-  currency: 'USD', env: 'mainnet', chartStyle: 'smooth', chartFill: true, range: '30D', bgDim: 35, bgBlur: 0, txDetails: true
+  currency: 'USD', env: 'mainnet', chartStyle: 'smooth', chartFill: true, range: '30D', bgDim: 35, bgBlur: 0, txDetails: true, lang: detectLang()
 }
 const KEY = 'slint.prefs.v1'
 const load = (): Prefs => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return DEFAULTS } }
@@ -41,6 +43,8 @@ export const ACCENTS = ['', '#ff8fc8', '#c59bff', '#8fd3ff', '#ffb38f', '#8fe3c0
 
 const Ctx = createContext<{ p: Prefs; set: (patch: Partial<Prefs>) => void; reset: () => void }>(null as any)
 export const usePrefs = () => useContext(Ctx)
+/** Translator for the current language. Safe outside the provider (falls back to English). */
+export const useT = () => { const c = useContext(Ctx); const lang: Lang = c?.p.lang ?? 'en'; return (s: string) => translate(lang, s) }
 
 export function PrefsProvider({ children, fixed }: { children: ReactNode; fixed?: Partial<Prefs> }) {
   const [p, setP] = useState<Prefs>(() => ({ ...load(), ...fixed }))

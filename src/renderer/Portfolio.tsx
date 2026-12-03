@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { WifiOff, ArrowDownToLine, ArrowUpRight, Calendar, Check, ChevronDown, ChevronRight, EyeOff, Eye, ArrowDown, ArrowUp, GitFork, RefreshCw } from 'lucide-react'
 import type { ActivityItem, AssetView, Env, HistoryView, PortfolioView, ActivityView } from '../shared/types'
 import { fmtFiat, fmtPct, fmtUnits } from '../shared/format'
-import { usePrefs, type RangeKey } from './prefs'
+import { usePrefs, useT, type RangeKey } from './prefs'
 import { groupAssets, type AssetGroup } from './assets'
 import { Clasp } from './components/Clasp'
 import { Charm } from './components/Charm'
@@ -52,7 +52,7 @@ function Balance({ pf, hidden, loading, error }: { pf: PortfolioView | null; hid
 }
 
 export function PortfolioScreen(x: PortfolioProps) {
-  const { p, set } = usePrefs()
+  const { p, set } = usePrefs(); const t = useT()
   const pf = x.pf.data
   const hidden = p.hideBalance
   const { groups: allGroups, unverified } = useMemo(() => groupAssets(pf?.assets ?? [], pf?.env ?? p.env), [pf, p.env])
@@ -86,15 +86,15 @@ export function PortfolioScreen(x: PortfolioProps) {
           {p.env === 'testnet' && <span className="pill test">TEST NETWORK · no real value</span>}
           {!x.preview && <button className="icon-btn" aria-label="Refresh balances" title="Refresh" onClick={x.onRefresh} disabled={x.pf.loading}><RefreshCw size={16} className={x.pf.loading ? 'spin' : ''}/></button>}
           <button className="toggle" role="switch" aria-checked={hidden} onClick={() => set({ hideBalance: !hidden })}>
-            {hidden ? <Eye size={20} strokeWidth={1.6}/> : <EyeOff size={20} strokeWidth={1.6}/>}<span>Hide balance</span><i className="sw"><b/></i>
+            {hidden ? <Eye size={20} strokeWidth={1.6}/> : <EyeOff size={20} strokeWidth={1.6}/>}<span>{t('Hide balance')}</span><i className="sw"><b/></i>
           </button>
         </div>
-        <h1 className="pl-title">Portfolio</h1>
+        <h1 className="pl-title">{t('Portfolio')}</h1>
         <div className="pl-bal">
           <Balance pf={pf} hidden={hidden} loading={x.pf.loading} error={x.pf.error}/>
           <div className="actions">
-            <button className="btn-send" onClick={x.onSend}><ArrowUpRight size={19} strokeWidth={1.9}/>Send</button>
-            <button className="btn-recv" onClick={x.onReceive}><ArrowDownToLine size={19} strokeWidth={1.9}/>Receive</button>
+            <button className="btn-send" onClick={x.onSend}><ArrowUpRight size={19} strokeWidth={1.9}/>{t('Send')}</button>
+            <button className="btn-recv" onClick={x.onReceive}><ArrowDownToLine size={19} strokeWidth={1.9}/>{t('Receive')}</button>
           </div>
         </div>
         {(offline || notOk.length > 0 || x.pf.error) && !x.preview && (
@@ -107,7 +107,7 @@ export function PortfolioScreen(x: PortfolioProps) {
         <div className="card chart-card">
           <div className="cc-head">
             <div>
-              <div className="cc-title">{hv?.kind === 'market' ? 'Market price' : 'Balance history'}</div>
+              <div className="cc-title">{t(hv?.kind === 'market' ? 'Market price' : 'Balance history')}</div>
               <div className="cc-val"><span>{hidden ? HIDDEN : last !== undefined ? fmtFiat(last, p.currency) : pf?.totalFiat != null ? fmtFiat(pf.totalFiat, p.currency) : '—'}</span>{delta !== null && <em className={delta >= 0 ? 'up' : 'down'} title={pf?.change24hPct != null ? 'Change in the last 24 hours' : 'Change over the selected range'}>{fmtPct(delta)}</em>}</div>
             </div>
             <div className="cc-ctrl">
@@ -142,13 +142,13 @@ export function PortfolioScreen(x: PortfolioProps) {
       <aside className="panel panel-right" aria-label="Activity">
         {p.charm && <Charm/>}
         <h2 className="pr-title">Activity</h2>
-        <div className="pr-sub">Recent transactions</div>
+        <div className="pr-sub">{t('Recent transactions')}</div>
         <ul className="tx-list">
           {(x.act.data?.items ?? []).slice(0, 5).map(i => <TxRow key={i.id} i={i} hidden={hidden} utc={utc}/>)}
         </ul>
         {!x.act.data?.items.length && <div className="empty-note tight">{x.act.loading ? 'Loading activity…' : 'No transactions yet.'}</div>}
         {(x.act.data?.notes ?? []).slice(0, 1).map(n => <div key={n} className="note">{n}</div>)}
-        <button className="viewall" onClick={x.onOpenActivity}>View all activity<ChevronRight size={19} strokeWidth={1.7}/></button>
+        <button className="viewall" onClick={x.onOpenActivity}>{t('View all activity')}<ChevronRight size={19} strokeWidth={1.7}/></button>
       </aside>
     </div>
   )

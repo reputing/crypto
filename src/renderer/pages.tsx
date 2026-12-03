@@ -11,6 +11,7 @@ import { FAMILY_LABEL, netLabel, type Acct } from './types'
 import { ReplaceDialog } from './dialogs'
 import { DuressCard, HeldSendsCard, PanicCard, QuickCard, SendLimitCard } from './securityui'
 import { WalletsCard } from './walletsui'
+import { LANGS, type Lang } from './i18n'
 import { BackgroundCard, BackupCard, NetworksCard, ProfileCard, TonImportCard, UpdatesCard, PrivateKeyImportCard } from './settingsui'
 
 type Load<T> = { data: T | null; error: string | null; loading: boolean }
@@ -166,6 +167,7 @@ export function CustomizePage({ preview }: { preview: boolean }) {
           <Segmented label="Line style" value={p.chartStyle} onChange={v => set({ chartStyle: v })} options={[{ v: 'smooth', l: 'Smooth' }, { v: 'straight', l: 'Straight' }, { v: 'steps', l: 'Steps' }]}/>
           <div className="row sb" style={{ marginTop: 12 }}><span>Area fill</span><Switch label="Area fill" checked={p.chartFill} onChange={v => set({ chartFill: v })}/></div></div>
         <div className="cust-card"><h3>Money and privacy</h3>
+          <Field label="Language"><select value={p.lang} onChange={e => set({ lang: e.target.value as Lang })}>{LANGS.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}</select></Field>
           <Field label="Fiat currency"><select value={p.currency} onChange={e => set({ currency: e.target.value as 'USD' | 'EUR' | 'GBP' })}><option value="USD">US dollar</option><option value="EUR">Euro</option><option value="GBP">Pound sterling</option></select></Field>
           <div className="row sb"><span>Hide balances</span><Switch label="Hide balances" checked={p.hideBalance} onChange={v => set({ hideBalance: v })}/></div>
           <div className="row sb" style={{ marginTop: 8 }}><span>Show full receipt after sending</span><Switch label="Show full transaction receipt" checked={p.txDetails} onChange={v => set({ txDetails: v })}/></div>

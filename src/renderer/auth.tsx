@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useT } from './prefs'
 import cat from './assets/slint-logo.png'
 import type { Family } from '../shared/types'
 import type { Acct } from './types'
@@ -18,18 +19,18 @@ export function Welcome({ onCreate, onImport }: { onCreate: () => void; onImport
 }
 
 export function Unlock({ name, onDone, onRecover }: { name: string; onDone: (a: Acct[]) => void; onRecover: () => void }) {
-  const [pw, setPw] = useState(''); const [err, setErr, clr] = useErr(); const [busy, setBusy] = useState(false); const [quick, setQuick] = useState<{ enabled: boolean; biometric: boolean } | null>(null)
+  const t = useT(); const [pw, setPw] = useState(''); const [err, setErr, clr] = useErr(); const [busy, setBusy] = useState(false); const [quick, setQuick] = useState<{ enabled: boolean; biometric: boolean } | null>(null)
   useEffect(() => { void window.slint.quickGet().then(setQuick).catch(() => setQuick(null)) }, [])
   const fast = async () => { clr(); setBusy(true); try { onDone(await window.slint.quickUnlock() as Acct[]) } catch (x) { setErr(x); void window.slint.quickGet().then(setQuick).catch(() => {}) } finally { setBusy(false) } }
   const go = async (e: React.FormEvent) => { e.preventDefault(); clr(); setBusy(true); try { onDone(await window.slint.unlock(pw)) } catch (x) { setErr(x) } finally { setBusy(false); setPw('') } }
   return (
     <div className="auth"><form className="panel auth-card" onSubmit={go}>
       <img className="auth-cat" src={cat} alt=""/>
-      <h1>Welcome back</h1><p className="muted">Unlocking vault: <b>{name}</b>. It is stored on this device and works offline.</p>
-      <label className="field"><span>Password</span><input type="password" autoFocus value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password"/></label>
+      <h1>{t('Welcome back')}</h1><p className="muted">Unlocking vault: <b>{name}</b>. It is stored on this device and works offline.</p>
+      <label className="field"><span>{t('Password')}</span><input type="password" autoFocus value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password"/></label>
       {err && <div className="err" role="alert">{err}</div>}
       {quick?.enabled && <button type="button" className="ghost-btn" disabled={busy} onClick={() => void fast()} style={{ width: '100%', marginBottom: 8 }}>{quick.biometric ? 'Unlock with Touch ID' : 'Unlock with this computer'}</button>}
-      <div className="row sb"><button className="btn-primary" disabled={busy || !pw}>{busy ? 'Unlocking…' : 'Unlock'}</button><button type="button" className="ghost-btn" onClick={onRecover}>Forgot password</button></div>
+      <div className="row sb"><button className="btn-primary" disabled={busy || !pw}>{busy ? 'Unlocking…' : t('Unlock')}</button><button type="button" className="ghost-btn" onClick={onRecover}>{t('Forgot password')}</button></div>
       <p className="muted" style={{ fontSize: 13 }}>Forgot it? Recover into a fresh vault with your recovery phrase. Your current vault file is kept aside, never deleted.</p>
     </form></div>
   )

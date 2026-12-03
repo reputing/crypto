@@ -137,3 +137,9 @@ details summary{cursor:pointer;color:var(--ink2);margin:6px 0}
 .side-me .lbl{overflow:hidden;text-overflow:ellipsis}
 .spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+/* A long navigation list scrolls inside the sidebar (scrollbar hidden: the glass is a frame, and the footer stays pinned). */
+.side-inner{display:flex;flex-direction:column}
+.side-nav{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;align-content:start}
+.side-nav::-webkit-scrollbar{display:none}
+.side-brand,.side-me,.side-foot{flex:none}
+.side-nav{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 26px),transparent)}
