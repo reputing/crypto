@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Coins, History, Layers, LayoutGrid, Lock, Moon, Palette, ShieldCheck, Sun } from 'lucide-react'
-import cat from './assets/kuro-cat.png'
+import cat from './assets/slint-logo.png'
 import { NAV_ITEMS, usePrefs } from './prefs'
 
 const ICONS: Record<string, typeof Coins> = { portfolio: LayoutGrid, assets: Coins, activity: History, accounts: Layers, customize: Palette, settings: ShieldCheck }
@@ -28,7 +28,7 @@ export function Sidebar({ page, setPage, pending, onLock, locked, preview }: { p
         onFocus={() => { if (p.sidebar === 'hidden') setPeek(true) }}
         onBlur={e => { if (p.sidebar === 'hidden' && !e.currentTarget.contains(e.relatedTarget as Node)) setPeek(false) }}>
         <div className={`panel side-inner ${expanded ? 'open' : 'closed'} nodrag`}>
-          <div className="side-brand"><img src={cat} alt="" width={30} height={30}/><span className="lbl">Slint</span></div>
+          <div className="side-brand"><img src={cat} alt="" width={34} height={34}/><span className="lbl">Slint</span></div>
           <nav aria-label="Main" className="side-nav" style={{ ['--i' as string]: idx, ['--n' as string]: items.length }}>
             <i className="side-glide" aria-hidden="true"/>
             {items.map(n => {

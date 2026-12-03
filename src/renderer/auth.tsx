@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import cat from './assets/kuro-cat.png'
+import cat from './assets/slint-logo.png'
 import type { Family } from '../shared/types'
 import type { Acct } from './types'
 

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, powerMonitor, session, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeImage, powerMonitor, session, shell, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
 import { WalletService } from './service'
 import { PortfolioService } from './portfolio'
@@ -38,6 +38,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1164, height: 759, useContentSize: true, minWidth: 720, minHeight: 560, title: 'Slint',
     frame: false, backgroundColor: '#1b1020', show: false,
+    icon: nativeImage.createFromPath(path.join(app.getAppPath(), 'build', 'icon.png')),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true,
