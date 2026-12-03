@@ -9,7 +9,7 @@ import { CopyButton, Field, PageHead, Segmented, Switch } from './components/ui'
 import { amountText, fmtWhen, HIDDEN, TxRow } from './Portfolio'
 import { FAMILY_LABEL, netLabel, type Acct } from './types'
 import { ReplaceDialog } from './dialogs'
-import { BackgroundCard, BackupCard, NetworksCard, ProfileCard, TonImportCard, UpdatesCard } from './settingsui'
+import { BackgroundCard, BackupCard, NetworksCard, ProfileCard, TonImportCard, UpdatesCard, PrivateKeyImportCard } from './settingsui'
 
 type Load<T> = { data: T | null; error: string | null; loading: boolean }
 
@@ -74,6 +74,7 @@ export function AccountsPage({ accts, setAccts, env, preview }: { accts: Acct[];
       <div className="sec">Add an account</div>
       <p className="muted" style={{ marginTop: 0 }}>Derived from your recovery phrase, so a restore brings it back.</p>
       <div className="row">{(['bitcoin', 'litecoin', 'evm', 'solana', 'ton'] as Family[]).flatMap(f => (['mainnet', 'testnet'] as Env[]).map(n => <button key={f + n} className="ghost-btn" onClick={() => void run(() => window.slint.addAccount(f, n))}>+ {FAMILY_LABEL[f]} {n === 'testnet' ? 'test' : ''}</button>))}</div>
+      <PrivateKeyImportCard setAccts={setAccts}/>
       <TonImportCard setAccts={setAccts}/>
       <div className="sec">Watch-only address</div>
       <div className="notice">Watch-only accounts show balances and activity. They can never sign or send.</div>

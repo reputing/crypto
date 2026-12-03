@@ -10,6 +10,11 @@ import type { Ports } from '../src/main/send-adapters'
 import { HttpError } from '../src/core/providers/pool'
 import { RpcFailure } from '../src/core/providers/chains'
 import { deriveAccount, seedFrom, utxoNetwork } from '../src/core/wallet'
+import { base58, base58check } from '@scure/base'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { ed25519 } from '@noble/curves/ed25519.js'
+import { bytesToHex as toHex } from '@noble/hashes/utils.js'
+import { recoverTransactionAddress, parseTransaction } from 'viem'
 import { deriveAta } from '../src/core/chains/solana'
 
 const M = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
@@ -188,5 +193,39 @@ describe('cross-chain guards', () => {
     const m = mk()
     await expect(m.send.prepare({ accountId: m.acct('solana').id, assetId: 'solana-devnet:testnet:native', to: SOL_TO, amount: '1', memo: 'x' })).rejects.toThrow(/only supported on TON/)
     await expect(m.send.prepare({ accountId: m.acct('solana').id, assetId: 'ton-testnet:testnet:native', to: SOL_TO, amount: '1' })).rejects.toThrow(/TON account/)
+  })
+})
+
+describe('imported private keys (e.g. from Exodus)', () => {
+  const EVM_KEY = '0x' + '11'.repeat(32)
+  it('an imported Ethereum key adds main + test accounts, is refused twice, and signs sends as itself', async () => {
+    const m = mk(); const before = m.svc.accounts().length
+    const accts = m.svc.importPrivateKey(EVM_KEY, 'Exodus ETH'); const imp = accts.filter(a => a.kind === 'imported'); expect(accts.length).toBe(before + 2); expect(imp.map(a => a.network).sort()).toEqual(['mainnet', 'testnet'])
+    expect(() => m.svc.importPrivateKey(EVM_KEY, 'again')).toThrow(/already in this wallet/)
+    expect(() => m.svc.importPrivateKey(EVM_KEY.slice(2), '', 'auto')).toThrow(/already/) // same key, other spelling
+    expect(m.svc.revealKey('password number 1', imp[0].id).value).toBe(EVM_KEY)
+  })
+  it('EVM: a send from the imported account is signed by the imported key', async () => {
+    const sent: string[] = []; const client: any = { getBalance: async () => 10n ** 18n, getTransactionCount: async () => 0, estimateFeesPerGas: async () => ({ maxFeePerGas: 2n * 10n ** 10n, maxPriorityFeePerGas: 10n ** 9n }), estimateGas: async () => 21000n, readContract: async () => 0n, getChainId: async () => 11155111, sendRawTransaction: async ({ serializedTransaction }: any) => { sent.push(serializedTransaction); return '0x' }, getTransactionReceipt: async () => ({ status: 'success' }), getTransaction: async () => ({}) }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slint-imp-')); const svc = new WalletService(path.join(dir, 'v'), { N: 2 ** 10, r: 8, p: 1 }); svc.finishImport(M, '', 'password number 1')
+    const imp = svc.importPrivateKey(EVM_KEY, 'X').find(a => a.kind === 'imported' && a.network === 'testnet')!
+    const activity = new ActivityService(path.join(dir, 's'), () => svc.accounts(), () => client, () => [], () => 1); const send = new SendService(svc, activity, () => client, () => [], () => 1)
+    const r = await send.prepare({ accountId: imp.id, assetId: 'sepolia:testnet:native', to: '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', amount: '0.1' }); await send.confirm(r.id)
+    expect((await recoverTransactionAddress({ serializedTransaction: sent[0] as `0x02${string}` })).toLowerCase()).toBe(imp.address.toLowerCase()); void parseTransaction
+  })
+  it('Bitcoin: an imported WIF key spends its own coins (not the HD key)', async () => {
+    const key = new Uint8Array(32).fill(7); const wif = base58check(sha256).encode(new Uint8Array([0xef, ...key, 1]))
+    const m = mk(); const imp = m.svc.importPrivateKey(wif, 'Exodus BTC').find(a => a.kind === 'imported')!; expect(imp.network).toBe('testnet'); expect(imp.address).toMatch(/^tb1q/)
+    m.st.utxos = [{ txid: 'aa'.repeat(32), vout: 0, value: 200_000, status: { confirmed: true } }]
+    const r = await m.send.prepare({ accountId: imp.id, assetId: 'bitcoin-testnet:testnet:native', to: deriveAccount(seed, 'bitcoin', 'testnet', 1).address, amount: '0.001' }); await m.send.confirm(r.id)
+    const tx = btc.Transaction.fromRaw(hexToBytes(m.st.posted!)); expect(tx.inputsLength).toBe(1); expect(tx.getInput(0).finalScriptWitness?.length).toBe(2)
+  })
+  it('Solana: an imported key signs as its own address', async () => {
+    const seed32 = new Uint8Array(32).fill(9); const addr = base58.encode(ed25519.getPublicKey(seed32)); const m = mk()
+    const imp = m.svc.importPrivateKey(base58.encode(new Uint8Array([...seed32, ...ed25519.getPublicKey(seed32)])), 'Exodus SOL').find(a => a.kind === 'imported' && a.network === 'testnet')!; expect(imp.address).toBe(addr)
+    m.st.sol = { getLatestBlockhash: () => ({ value: { blockhash: '11111111111111111111111111111111', lastValidBlockHeight: 1 } }), getBalance: () => ({ value: 2_000_000_000 }), getAccountInfo: () => ({ value: null }), getMinimumBalanceForRentExemption: () => 890_880, getFeeForMessage: () => ({ value: 5000 }), simulateTransaction: () => ({ value: { err: null } }), sendTransaction: () => 'sig' }
+    const r = await m.send.prepare({ accountId: imp.id, assetId: 'solana-devnet:testnet:native', to: SOL_TO, amount: '0.5' }); await m.send.confirm(r.id)
+    const raw = Buffer.from(m.calls['sol:sendTransaction'][0][0], 'base64'); expect(base58.encode(raw.subarray(1, 65)).length).toBeGreaterThan(40)
+    const msg = raw.subarray(65); expect(ed25519.verify(raw.subarray(1, 65), msg, ed25519.getPublicKey(seed32))).toBe(true)
   })
 })

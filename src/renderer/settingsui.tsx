@@ -217,3 +217,30 @@ export function UpdatesCard() {
     </>
   )
 }
+
+// ------------------------------------------------------------------ private key import (e.g. exported from Exodus)
+export function PrivateKeyImportCard({ setAccts }: { setAccts: (a: Acct[]) => void }) {
+  const [key, setKey] = useState(''); const [hint, setHint] = useState<'auto' | 'evm' | 'solana'>('auto'); const [name, setName] = useState('')
+  const [pv, setPv] = useState<null | { format: string; notes: string[]; candidates: { family: string; network: string; address: string; existing: boolean }[] }>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [show, setShow] = useState(false)
+  const clear = () => { setKey(''); setPv(null); setName('') }
+  const look = async () => { setErr(''); setBusy(true); try { setPv(await window.slint.keyPreview(key, hint)) } catch (e) { setErr((e as Error).message); setPv(null) } finally { setBusy(false) } }
+  const go = async () => { setErr(''); setBusy(true); try { setAccts(await window.slint.keyImport(key, name, hint)); clear() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
+  return (
+    <>
+      <div className="sec">Import a private key</div>
+      <div className="notice">For wallets that only let you export keys, such as Exodus (open the asset, then its menu, then <b>View private key</b>). Supported: Ethereum-network hex keys, Bitcoin and Litecoin WIF keys, and Solana secret keys. The key is stored <b>encrypted in your vault</b>; it never leaves this computer. A recovery phrase is safer when you have one: once your funds are in, consider moving them to your main accounts (Move funds) and removing the imported one.</div>
+      <Field label="Private key">
+        <div className="row"><input style={{ flex: 1 }} type={show ? 'text' : 'password'} value={key} onChange={e => { setKey(e.target.value); setPv(null) }} spellCheck={false} autoComplete="off" aria-label="Private key"/><button className="ghost-btn" type="button" onClick={() => setShow(v => !v)}>{show ? 'Hide' : 'Show'}</button></div></Field>
+      <Field label="Key type" hint="Leave on automatic unless the key is a 64-character hex string meant for Solana."><select value={hint} onChange={e => { setHint(e.target.value as 'auto' | 'evm' | 'solana'); setPv(null) }}><option value="auto">Detect automatically</option><option value="evm">Ethereum-network hex key</option><option value="solana">Solana 32-byte hex seed</option></select></Field>
+      {!pv && <button className="ghost-btn" disabled={busy || !key.trim()} onClick={() => void look()}>Show what this key controls</button>}
+      {pv && <>
+        <p className="muted">{pv.format}</p>
+        {pv.candidates.map(c => <div className="list-row" key={c.family + c.network}><div className="grow"><b>{FAMILY_LABEL[c.family as Family]}</b> <span className="tag">{c.network === 'testnet' ? 'test network' : 'main network'}</span>{c.existing && <span className="tag watch">already added</span>}<div className="mono muted">{c.address}</div></div></div>)}
+        {pv.notes.map((n, i) => <div key={i} className="notice warn">{n}</div>)}
+        <Field label="Name"><input value={name} maxLength={40} onChange={e => setName(e.target.value)} placeholder="Imported wallet"/></Field>
+        <div className="row"><button className="btn-primary" disabled={busy || pv.candidates.every(c => c.existing)} onClick={() => void go()}>Import this key</button><button className="ghost-btn" onClick={clear}>Cancel</button></div>
+      </>}
+      {err && <div className="err" role="alert">{err}</div>}
+    </>
+  )
+}

@@ -145,7 +145,9 @@ export async function prepUtxo(c: Ctx, p: PrepareParams, acct: AccountMeta, n: N
       for (const u of plan.inputs) if (!now.some(x => x.txid === u.txid && x.vout === u.vout && x.value === u.value)) throw new Error('Your coins changed since review. Review the transaction again.')
     },
     async sign() {
-      const built = buildAndSign(n.key, c.seed(), { path }, plan, to, acct.address, true, acct.address)
+      const built = acct.kind === 'imported'
+        ? buildAndSign(n.key, new Uint8Array(0), { privateKey: c.key(acct.id) }, plan, to, acct.address, true, acct.address)   // imported key: sign with it directly
+        : buildAndSign(n.key, c.seed(), { path }, plan, to, acct.address, true, acct.address)
       return {
         hash: built.txid,
         lookup: async () => { try { const st: any = await c.ports.esplora(n.key, `/tx/${built.txid}/status`); return st?.confirmed ? 'confirmed' : 'pending' } catch (e) { if (e instanceof HttpError && e.status === 404) return 'notfound'; throw e } },

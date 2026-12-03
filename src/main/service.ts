@@ -1,3 +1,4 @@
+import { parsePrivateKey, type KeyHint } from '../core/keys'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -16,7 +17,7 @@ export interface AccountMeta {
   kind: 'hd' | 'watch' | 'imported'; index: number; address: string; path?: string
   variant?: TonVariant; importId?: string
 }
-export interface ImportedSecret { id: string; family: 'ton'; seedHex: string; label: string }
+export interface ImportedSecret { id: string; family: ChainFamily; seedHex: string; label: string }
 export interface Profile { name: string; avatar: { kind: 'preset'; id: string } | { kind: 'image'; dataUrl: string } }
 export interface Contact { id: string; name: string; family: ChainFamily; network: Network; address: string; note?: string }
 export interface CustomToken { net: string; address: string; symbol: string; name: string; decimals: number }
@@ -163,6 +164,27 @@ export class WalletService {
     s.payload.imports.push(imp)
     for (const n of ['mainnet', 'testnet'] as Network[]) s.payload.accounts.push({ id: randomUUID(), name: `${name || 'Imported TON'}${n === 'testnet' ? ' (test)' : ''}`, family: 'ton', network: n, kind: 'imported', index: -1, address: tonAddress(kp.publicKey, n, variant), variant, importId: imp.id })
     this.save(); return this.accounts()
+  }
+
+  /** Shows what a pasted private key controls. Nothing is stored. */
+  previewPrivateKey(raw: string, hint: KeyHint = 'auto') {
+    this.need(); const p = parsePrivateKey(raw, hint)
+    const have = (c: { family: string; network: string; address: string }) => this.need().payload.accounts.some(a => a.family === c.family && a.network === c.network && a.address === c.address)
+    p.key.fill(0)
+    return { family: p.family, format: p.format, notes: p.notes, candidates: p.candidates.map(c => ({ ...c, existing: have(c) })) }
+  }
+  /** Stores the key encrypted in the vault and adds the accounts it controls. */
+  importPrivateKey(raw: string, name: string, hint: KeyHint = 'auto') {
+    const s = this.need(); const p = parsePrivateKey(raw, hint)
+    try {
+      const fresh = p.candidates.filter(c => !s.payload.accounts.some(a => a.family === c.family && a.network === c.network && a.address === c.address))
+      if (!fresh.length) throw new Error('That key is already in this wallet')
+      const label = name.trim().slice(0, 40) || `Imported ${p.family === 'evm' ? 'Ethereum' : p.family === 'bitcoin' ? 'Bitcoin' : p.family === 'litecoin' ? 'Litecoin' : 'Solana'}`
+      const imp: ImportedSecret = { id: randomUUID(), family: p.family, seedHex: bytesToHex(p.key), label }
+      s.payload.imports.push(imp)
+      for (const c of fresh) s.payload.accounts.push({ id: randomUUID(), name: `${label}${c.network === 'testnet' ? ' (test)' : ''}`, family: c.family, network: c.network, kind: 'imported', index: -1, address: c.address, importId: imp.id })
+      this.save(); return this.accounts()
+    } finally { p.key.fill(0) }
   }
 
   // ---- keys (privileged only)

@@ -1,5 +1,6 @@
 import * as btc from '@scure/btc-signer'
 import { HDKey } from '@scure/bip32'
+import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { NET_BY_KEY } from '../networks'
 import { utxoNetwork } from '../wallet'
 
@@ -53,10 +54,11 @@ export function validateRecipient(netKey: string, address: string): string {
 
 export interface Built { hex: string; txid: string; vsize: number; fee: bigint; inputs: Utxo[]; outputs: { address: string; value: bigint }[] }
 /** Builds, signs (BIP143 witness v0) and finalises the transaction. Inputs signal replace-by-fee (BIP125). */
-export function buildAndSign(netKey: string, seed: Uint8Array, hdIndex: { path: string }, plan: Plan, to: string, changeAddress: string, rbf = true, expectFrom?: string): Built {
+export function buildAndSign(netKey: string, seed: Uint8Array, hdIndex: { path: string } | { privateKey: Uint8Array }, plan: Plan, to: string, changeAddress: string, rbf = true, expectFrom?: string): Built {
   const network = utxoNetwork(netKey)
-  const key = HDKey.fromMasterSeed(seed).derive(hdIndex.path)
-  const priv = key.privateKey!, pub = key.publicKey!
+  let priv: Uint8Array, pub: Uint8Array
+  if ('privateKey' in hdIndex) { priv = hdIndex.privateKey; pub = secp256k1.getPublicKey(priv, true) } // imported key: no derivation
+  else { const key = HDKey.fromMasterSeed(seed).derive(hdIndex.path); priv = key.privateKey!; pub = key.publicKey! }
   const me = btc.p2wpkh(pub, network)
   if (expectFrom && me.address !== expectFrom) throw new UtxoError('Key does not match the paying account')
   const tx = new btc.Transaction({ allowUnknownOutputs: false })
@@ -65,7 +67,7 @@ export function buildAndSign(netKey: string, seed: Uint8Array, hdIndex: { path: 
   if (plan.hasChange) tx.addOutputAddress(changeAddress, plan.change, network)
   tx.sign(priv); tx.finalize()
   const outputs = [{ address: to, value: plan.amount }, ...(plan.hasChange ? [{ address: changeAddress, value: plan.change }] : [])]
-  priv.fill?.(0)
+  priv.fill(0)
   return { hex: tx.hex, txid: tx.id, vsize: tx.vsize, fee: plan.fee, inputs: plan.inputs, outputs }
 }
 
