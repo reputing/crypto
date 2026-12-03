@@ -16,6 +16,7 @@ import type { PanicService } from './panic'
 import type { SubWalletService } from './subwallets'
 import type { CrossChainService } from './crosschain'
 import type { PnlService } from './pnlservice'
+import type { DuressService } from './duress'
 import type { WatchService } from './watch'
 import { buildExtraApi, type FilesPort } from './extra-api'
 import { validateAddress } from '../core/address'
@@ -30,7 +31,7 @@ const Str = (max = 200) => z.string().max(max)
 
 export interface ApiDeps {
   svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapFacade; updater: UpdaterService; version: string; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
-  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; cross: CrossChainService; pnl: PnlService; watch: WatchService
+  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; cross: CrossChainService; pnl: PnlService; duress: DuressService; relaunchInto: (pw: string) => void; watch: WatchService
   win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void; openShop: (u: string) => void
 }
 type Handler = (...a: unknown[]) => unknown | Promise<unknown>
@@ -59,7 +60,17 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     finishCreate: w(z.tuple([Str(256), z.record(z.string(), Str(20)), Str(40).optional()]), ([pw, c, n]) => svc.finishCreate(pw, c as Record<number, string>, n)),
     previewImport: w(z.tuple([Str(600), Str(256)]), ([m, p]) => svc.previewImport(m, p)),
     finishImport: w(z.tuple([Str(600), Str(256), Str(256), Str(40).optional(), z.enum(['v4r2', 'v5r1']).optional()]), ([m, p, pw, n, v]) => svc.finishImport(m, p, pw, n, v)),
-    unlock: w(z.tuple([Str(256)]), ([pw]) => svc.unlock(pw)),
+    unlock: w(z.tuple([Str(256)]), async ([pw]) => {
+      try { return svc.unlock(pw) }
+      catch (e) {
+        // A wrong password for the real wallet might be the duress password. Either way the answer to the person typing is only ever 'Wrong password' or the app opening.
+        if ((e as Error).message === 'Wrong password' && d.duress.opens(pw)) { d.relaunchInto(pw); return new Promise<never>(() => {}) }
+        throw e
+      }
+    }),
+    duressGet: w(none, () => d.duress.get()),
+    duressOn: w(z.tuple([Str(256), Str(256)]), ([r, x]) => d.duress.enable(r, x)),
+    duressOff: w(z.tuple([Str(256)]), ([r]) => d.duress.disable(r)),
     lock: w(none, () => { svc.lock() }),
     accounts: w(none, () => svc.accounts()),
     addAccount: w(z.tuple([Fam, Env, Str(40).optional(), z.enum(['v4r2', 'v5r1']).optional(), Str(64).optional()]), ([f, n, name, v, wid]) => svc.addAccount(f, n, name, v, wid)),

@@ -97,7 +97,7 @@ const homeA = tmp('slint-a-'); let phraseA = '', evmA = ''
     const r = await w.evaluate(() => ({ req: typeof require, proc: typeof process, ipc: typeof window.ipcRenderer, keys: Object.keys(window.slint) }))
     assert.equal(r.req, 'undefined'); assert.equal(r.proc, 'undefined'); assert.equal(r.ipc, 'undefined')
     assert.ok(!r.keys.some(k => /^(invoke|send|sendSync|on|emit|exec|eval|run|sign|signRaw|signBytes|signMessage|readFile|writeFile|open|shell)$/i.test(k)), r.keys.join())
-    assert.ok(r.keys.every(k => ['appInfo', 'status', 'beginCreate', 'finishCreate', 'previewImport', 'finishImport', 'unlock', 'lock', 'accounts', 'addAccount', 'rename', 'reorder', 'addWatch', 'reveal', 'changePassword', 'setIdleMinutes', 'portfolio', 'history', 'marketHistory', 'activity', 'reconcile', 'prepareSend', 'prepareReplace', 'txDetail', 'confirmSend', 'cancelSend', 'swapNetworks', 'swapTokens', 'swapQuote', 'swapConfirm', 'swapStatus', 'swapCancel', 'bridgeAssets', 'bridgeQuote', 'bridgeConfirm', 'bridgeStatus', 'bridgeCancel', 'earnOptions', 'resolveName', 'walletList', 'walletBegin', 'walletFinish', 'walletImport', 'walletRemove', 'pnlReport', 'pnlExport', 'onrampInfo', 'onrampOpen', 'updateGet', 'updateCheck', 'updateDownload', 'updateInstall', 'updateAuto', 'onUpdate', 'dappStatus', 'dappCreatePairing', 'dappResetPairing', 'dappSessions', 'dappDisconnect', 'dappPending', 'dappApprove', 'dappReject', 'showExtensionFolder', 'winMinimize', 'winToggleMaximize', 'winClose', 'openExplorer', 'onLocked', 'onMaximized', 'onDapp', 'portfolioCached', 'netHealth', 'networks', 'settingsGet', 'settingsSet', 'riskRate', 'removeAccount', 'revealKey', 'exportAddresses', 'exportTransactions', 'profileGet', 'profileSet', 'pickAvatar', 'pickBackground', 'saveBackground', 'getBackground', 'clearBackground', 'contacts', 'contactSave', 'contactDelete', 'customTokens', 'customTokenAdd', 'customTokenRemove', 'rpcGet', 'rpcSet', 'backupExport', 'backupImport', 'tonPreview', 'tonImport', 'keyPreview', 'keyImport', 'onIncoming', 'securityGet', 'securitySet', 'heldList', 'heldCancel', 'panicGet', 'panicSet', 'panicNow', 'subList', 'subSave', 'subDelete', 'subView', 'subRun', 'watchGet', 'watchAdd', 'watchDrop', 'alertAdd', 'alertDrop', 'watchQuotes', 'shopInfo', 'shopOpen', 'onHeld'].includes(k)), 'unexpected bridge member')
+    assert.ok(r.keys.every(k => ['appInfo', 'status', 'beginCreate', 'finishCreate', 'previewImport', 'finishImport', 'unlock', 'lock', 'accounts', 'addAccount', 'rename', 'reorder', 'addWatch', 'reveal', 'changePassword', 'setIdleMinutes', 'portfolio', 'history', 'marketHistory', 'activity', 'reconcile', 'prepareSend', 'prepareReplace', 'txDetail', 'confirmSend', 'cancelSend', 'swapNetworks', 'swapTokens', 'swapQuote', 'swapConfirm', 'swapStatus', 'swapCancel', 'bridgeAssets', 'bridgeQuote', 'bridgeConfirm', 'bridgeStatus', 'bridgeCancel', 'earnOptions', 'resolveName', 'duressGet', 'duressOn', 'duressOff', 'walletList', 'walletBegin', 'walletFinish', 'walletImport', 'walletRemove', 'pnlReport', 'pnlExport', 'onrampInfo', 'onrampOpen', 'updateGet', 'updateCheck', 'updateDownload', 'updateInstall', 'updateAuto', 'onUpdate', 'dappStatus', 'dappCreatePairing', 'dappResetPairing', 'dappSessions', 'dappDisconnect', 'dappPending', 'dappApprove', 'dappReject', 'showExtensionFolder', 'winMinimize', 'winToggleMaximize', 'winClose', 'openExplorer', 'onLocked', 'onMaximized', 'onDapp', 'portfolioCached', 'netHealth', 'networks', 'settingsGet', 'settingsSet', 'riskRate', 'removeAccount', 'revealKey', 'exportAddresses', 'exportTransactions', 'profileGet', 'profileSet', 'pickAvatar', 'pickBackground', 'saveBackground', 'getBackground', 'clearBackground', 'contacts', 'contactSave', 'contactDelete', 'customTokens', 'customTokenAdd', 'customTokenRemove', 'rpcGet', 'rpcSet', 'backupExport', 'backupImport', 'tonPreview', 'tonImport', 'keyPreview', 'keyImport', 'onIncoming', 'securityGet', 'securitySet', 'heldList', 'heldCancel', 'panicGet', 'panicSet', 'panicNow', 'subList', 'subSave', 'subDelete', 'subView', 'subRun', 'watchGet', 'watchAdd', 'watchDrop', 'alertAdd', 'alertDrop', 'watchQuotes', 'shopInfo', 'shopOpen', 'onHeld'].includes(k)), 'unexpected bridge member')
     assert.match(await rejects(w, "window.slint.reveal('wrong password')"), /Wrong password/)
   })
   await step('read evm address then lock via sidebar', async () => {
@@ -176,7 +176,23 @@ const homeA = tmp('slint-a-'); let phraseA = '', evmA = ''
     await w.getByText('Welcome back').waitFor(); assert.match(await w.locator('.auth-card').innerText(), /Main vault/)
     await w.getByLabel('Password').fill('long enough password 1'); await w.getByRole('button', { name: 'Unlock' }).click(); await w.getByRole('heading', { name: 'Portfolio' }).waitFor()
   })
+  let realAddrs = []
+  await step('duress: turning it on needs the real password; the decoy password opens a separate wallet', async () => {
+    realAddrs = (await w.evaluate(() => window.slint.accounts())).map(a => a.address)
+    assert.match(await rejects(w, "window.slint.duressOn('wrong password!!', 'duress password 2')"), /Wrong password/)
+    assert.match(await rejects(w, "window.slint.duressOn('long enough password 1', 'long enough password 1')"), /different/)
+    assert.equal((await w.evaluate(() => window.slint.duressOn('long enough password 1', 'duress password 2'))).enabled, true)
+  })
   await app.close()
+  await step('duress: restarting into the decoy profile opens a different wallet with its own storage', async () => {
+    const d = await launch(homeA, { SLINT_PROFILE: 'duress', SLINT_DURESS_PW: 'duress password 2' }); const dw = await d.firstWindow(); await size(d)
+    await dw.getByRole('heading', { name: 'Portfolio' }).waitFor()
+    assert.match(await d.evaluate(({ app }) => app.getPath('userData')), /slint-wallet-d$/)
+    const decoy = (await dw.evaluate(() => window.slint.accounts())).map(a => a.address)
+    assert.ok(decoy.length > 0 && decoy.every(a => !realAddrs.includes(a)), 'decoy shares an address with the real wallet')
+    assert.equal((await dw.evaluate(() => window.slint.duressGet())).enabled, false)
+    await d.close()
+  })
   const homeB = tmp('slint-b-'); const b = await launch(homeB); const bw = await b.firstWindow(); await size(b)
   await step('restore the same phrase on a fresh installation recovers the same accounts', async () => {
     await bw.getByText('I have a recovery phrase').click(); await bw.getByLabel('Recovery phrase (12 or 24 words)').fill(phraseA); await bw.getByText('Show my addresses').click()

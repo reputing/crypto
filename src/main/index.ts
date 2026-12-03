@@ -16,6 +16,7 @@ import { SendGate } from './limits'
 import { SubWalletService } from './subwallets'
 import { CrossChainService } from './crosschain'
 import { PnlService } from './pnlservice'
+import { DuressService } from './duress'
 import { openShopWindow } from './shopwin'
 import { WatchService } from './watch'
 import { buildApi } from './api'
@@ -32,11 +33,15 @@ const preview: 'off' | 'on' | 'clean' = previewEnv === 'clean' ? 'clean' : previ
 
 app.setName('Slint')
 // Own storage directory. Preview mode gets a different one so demo data can never touch a real vault.
-app.setPath('userData', path.join(app.getPath('appData'), preview === 'off' ? 'slint-wallet' : 'slint-preview'))
+// Duress: the app restarts with this profile when the duress password is typed. It is a completely separate folder.
+const inDecoy = preview === 'off' && process.env.SLINT_PROFILE === 'duress'
+const decoyPw = inDecoy ? process.env.SLINT_DURESS_PW : undefined; delete process.env.SLINT_DURESS_PW; delete process.env.SLINT_PROFILE
+app.setPath('userData', path.join(app.getPath('appData'), preview === 'off' ? (inDecoy ? 'slint-wallet-d' : 'slint-wallet') : 'slint-preview'))
 const state = path.join(app.getPath('userData'), 'state')
 
 let win: BrowserWindow | null = null
 const svc = new WalletService(path.join(app.getPath('userData'), 'vault'))
+const duress = new DuressService(svc, path.join(app.getPath('appData'), 'slint-wallet'), undefined, inDecoy)
 const prices = new CcxtPriceProvider(ccxtExchanges())
 const safeAccounts = () => { try { return svc.accounts() } catch { return [] } }
 const safeCustom = () => { try { return svc.customTokens() } catch { return [] } }
@@ -123,7 +128,7 @@ app.whenReady().then(() => {
     cb({ responseHeaders: { ...d.responseHeaders, ...(isDev ? {} : { 'Content-Security-Policy': [CSP] }) } }))
 
   const applyRpc = () => { try { setCustomRpc(svc.rpcOverrides()) } catch { setCustomRpc({}) } }
-  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, sub, watch, cross, pnl, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u), openShop: u => openShopWindow(u, win) })
+  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, sub, watch, cross, pnl, duress, relaunchInto: pw => { process.env.SLINT_PROFILE = 'duress'; process.env.SLINT_DURESS_PW = pw; app.relaunch(); setTimeout(() => app.exit(0), 30) }, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u), openShop: u => openShopWindow(u, win) })
   for (const ch of CHANNELS) {
     ipcMain.handle(`slint:${ch}`, async (e, ...args: unknown[]) => {
       if (!trustedSender(e)) throw new Error('Untrusted sender')
@@ -131,6 +136,7 @@ app.whenReady().then(() => {
       catch (err) { return { ok: false, error: err instanceof Error ? (err.name === 'ZodError' ? 'Invalid request' : err.message) : 'Error' } }
     })
   }
+  if (decoyPw) { try { svc.unlock(decoyPw) } catch { /* shows the normal unlock screen */ } }
   svc.onUnlock = () => { applyRpc(); if (preview === 'off') notify.start() }
   svc.onLock = () => { notify.stop(); send.invalidateAll(); swap.invalidateAll(); cross.invalidateAll(); dapp.onLock(); win?.webContents.send('slint:locked') }
   notify.onIncoming = e => {

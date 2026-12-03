@@ -264,6 +264,8 @@ export class WalletService {
     s.payload.subs = (s.payload.subs ?? []).filter(p => !gone.has(p.mainId) && !p.children.some(c => gone.has(c.accountId)))
     s.seeds.get(id)?.fill(0); s.seeds.delete(id); this.save(); return { wallets: this.wallets(), accounts: this.accounts() }
   }
+  /** Throws 'Wrong password' unless `password` opens this vault. For fresh-authentication prompts. */
+  verifyPassword(password: string) { this.need(); try { this.store.unlock<VaultPayload>(password) } catch (e) { if (e instanceof VaultError) throw new Error('Wrong password'); throw e } }
   changePassword(oldPw: string, newPw: string) { this.checkPw(newPw); const s = this.need(); this.store.unlock(oldPw); this.store.write(s.payload, newPw); s.password = newPw }
 
   // ---- profile / contacts / custom tokens / rpc (all stored inside the encrypted vault)

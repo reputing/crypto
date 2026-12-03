@@ -70,3 +70,26 @@ export function PanicCard() {
     </>
   )
 }
+
+/** Duress wallet: a second password that opens a different, empty wallet. For when someone makes you unlock. */
+export function DuressCard() {
+  const [on, setOn] = useState<boolean | null>(null); const [real, setReal] = useState(''); const [d1, setD1] = useState(''); const [d2, setD2] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [open, setOpen] = useState(false)
+  useEffect(() => { void window.slint.duressGet().then(r => setOn(r.enabled)).catch(() => setOn(null)) }, [])
+  if (on === null) return null
+  const run = (fn: () => Promise<{ enabled: boolean }>) => { setErr(''); setBusy(true); void fn().then(r => { setOn(r.enabled); setOpen(false); setReal(''); setD1(''); setD2('') }).catch(e => setErr((e as Error).message)).finally(() => setBusy(false)) }
+  return (
+    <>
+      <div className="sec">Duress wallet</div>
+      <p className="muted" style={{ marginTop: 0 }}>A second password that opens a different, separate wallet instead of this one. If someone forces you to unlock Slint, type the duress password: they see a plausible wallet with none of your real accounts, history or contacts. Slint restarts when it opens.</p>
+      {on ? <div className="row" style={{ gap: 8 }}><span className="tag">On</span><button className="ghost-btn" onClick={() => setOpen(o => !o)}>Turn off</button></div>
+        : <button className="ghost-btn" onClick={() => setOpen(o => !o)}>Set up a duress wallet</button>}
+      {open && <form style={{ marginTop: 8, display: 'grid', gap: 8, maxWidth: 420 }} onSubmit={e => { e.preventDefault(); if (on) run(() => window.slint.duressOff(real)); else if (d1 !== d2) setErr('The two duress passwords do not match'); else run(() => window.slint.duressOn(real, d1)) }}>
+        <input type="password" placeholder="Your real password" aria-label="Your real password" value={real} onChange={e => setReal(e.target.value)} autoComplete="off"/>
+        {!on && <><input type="password" placeholder="New duress password (10+ characters, different)" aria-label="Duress password" value={d1} onChange={e => setD1(e.target.value)} autoComplete="off"/><input type="password" placeholder="Repeat the duress password" aria-label="Repeat the duress password" value={d2} onChange={e => setD2(e.target.value)} autoComplete="off"/></>}
+        <button className="btn-primary" disabled={busy || !real || (!on && (!d1 || !d2))}>{on ? 'Turn off and delete the decoy wallet' : 'Create the duress wallet'}</button>
+      </form>}
+      {err && <div className="err" role="alert">{err}</div>}
+      <div className="notice" style={{ marginTop: 8 }}>This protects against being made to type a password. It does not hide that the feature exists from someone who can read your disk, and the restart is visible on screen. Fund the decoy a little if you want it to look used: open it once with the duress password and use its receive address.</div>
+    </>
+  )
+}
