@@ -10,6 +10,7 @@ import type { UpdaterService } from './updater'
 import type { DappService } from './dapp'
 import type { Bridge } from './bridge'
 import type { RiskService } from './risk'
+import { ONRAMP, ONRAMP_COINS, transakUrl, type OnrampCoin } from '../core/onramp'
 import type { PanicService } from './panic'
 import type { SubWalletService } from './subwallets'
 import type { CrossChainService } from './crosschain'
@@ -105,6 +106,8 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     panicGet: w(none, () => ({ key: d.panic.accelerator })),
     panicSet: w(z.tuple([Str(40)]), ([k]) => { d.panic.setKey(k); return { key: d.panic.accelerator } }),
     panicNow: w(none, () => { d.panic.trigger() }),
+    onrampInfo: () => ({ enabled: !!ONRAMP.transakKey }),
+    onrampOpen: (...a) => { const [id, coin, side] = z.tuple([Str(64), z.enum(Object.keys(ONRAMP_COINS) as [OnrampCoin, ...OnrampCoin[]]), z.enum(['buy', 'sell'])]).parse(a); const acct = svc._account(id); if (acct.kind === 'watch' || acct.network !== 'mainnet' || acct.family !== ONRAMP_COINS[coin].family) throw new Error('Choose a signing account on the main network for that coin'); d.openExternal(transakUrl(ONRAMP.transakKey, coin, acct.address, side)) },
     shopInfo: () => ({ countries: SHOP_COUNTRIES, earns: !!SHOP.bitrefillRef }),
     shopOpen: (...a) => { const [section, country] = z.tuple([z.enum(SHOP_SECTIONS), Str(2)]).parse(a); d.openShop(bitrefillUrl(section, country, SHOP.bitrefillRef)) },
     showExtensionFolder: () => { d.showItem(d.extensionDir) },

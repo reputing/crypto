@@ -1,3 +1,4 @@
+import { earnOptions } from './earn'
 import { z } from 'zod'
 import { parseAbi, getAddress, type Hex } from 'viem'
 import type { ApiDeps } from './api'
@@ -69,6 +70,7 @@ export function buildExtraApi(d: ApiDeps, w: Wrap): Partial<Record<Channel, Hand
     swapQuote: w(z.tuple([z.object({ accountId: Str(64), from: Str(160), to: Str(160), amount: Str(40), slippageBps: z.number().int().min(10).max(1000).optional() })]), ([p]) => d.swap.quote(p)),
     swapConfirm: w(z.tuple([Str(64)]), ([id]) => d.swap.confirm(id)),
     swapStatus: w(z.tuple([Str(64)]), ([id]) => d.swap.status(id)),
+    earnOptions: w(z.tuple([]), () => earnOptions()),
     bridgeAssets: w(z.tuple([]), () => d.cross.assets()),
     bridgeQuote: w(z.tuple([z.object({ accountId: Str(64), from: Str(200), to: Str(200), amount: Str(40), recipient: Str(120).optional(), slippageBps: z.number().int().min(10).max(1000).optional() })]), ([p]) => d.cross.quote(p)),
     bridgeConfirm: w(z.tuple([Str(64)]), ([id]) => d.cross.confirm(id)),

@@ -17,13 +17,15 @@ export function SwapPage({ accts, assets, env, preview, onChanged }: { accts: Ac
   const [review, setReview] = useState<SwapReview | null>(null); const [status, setStatus] = useState<SwapStatus | null>(null)
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [left, setLeft] = useState(0)
   useEffect(() => { if (!preview) void window.slint.swapNetworks().then(setNets).catch(() => {}) }, [preview])
-  useEffect(() => { if (!preview) void window.slint.swapTokens(net).then(setTokens).catch(() => setTokens([])); setSellId(''); setBuyId(''); setReview(null) }, [net, preview])
+  // The Staking page can open this page with the pair already chosen.
+  useEffect(() => { try { const pre = JSON.parse(localStorage.getItem('slint.swap.prefill') ?? 'null'); if (pre?.from && pre?.to) { localStorage.removeItem('slint.swap.prefill'); setNet(pre.from.split(':')[0]); setSellId(pre.from); setBuyId(pre.to) } } catch { /* ignore */ } }, [])
+  useEffect(() => { if (!preview) void window.slint.swapTokens(net).then(setTokens).catch(() => setTokens([])); setReview(null) }, [net, preview])
   const isTon = net === 'ton'; const isSol = net === 'solana'; const fam = isTon ? 'ton' : isSol ? 'solana' : 'evm'
   const held = useMemo(() => assets.filter(a => a.network === net && a.balanceBase !== null && a.balanceBase !== '0' && (isTon || isSol ? a.chain === fam && (a.native || a.listed) : a.chain === 'evm' && (a.listed || a.source === 'custom'))), [assets, net, isTon])
   const sell = held.find(a => a.id === (sellId || held[0]?.id)); const sellKey = sell?.id ?? ''
   const acct = accts.find(a => a.family === fam && a.network === 'mainnet' && a.kind !== 'watch' && (!sell || sell.accountIds.includes(a.id))) ?? accts.find(a => a.family === fam && a.network === 'mainnet' && a.kind !== 'watch')
   const buyOptions = tokens.filter(t => `${net}:mainnet:${t.native ? 'native' : t.address}`.toLowerCase() !== sellKey.toLowerCase())
-  const buy = buyOptions.find(t => `${net}:mainnet:${t.native ? 'native' : t.address}` === buyId) ?? buyOptions[0]
+  const buy = buyOptions.find(t => `${net}:mainnet:${t.native ? 'native' : t.address}`.toLowerCase() === buyId.toLowerCase()) ?? buyOptions[0]
   const buyKey = buy ? `${net}:mainnet:${buy.native ? 'native' : buy.address}` : ''
   useEffect(() => { if (!review || status) return; const t = setInterval(() => setLeft(Math.max(0, Math.round((review.expiresAt - Date.now()) / 1000))), 500); return () => clearInterval(t) }, [review, status])
   // follow execution
