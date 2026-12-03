@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import QRCode from 'qrcode'
+import cat from './assets/kuro-cat.png'
 
 type Acct = { id: string; name: string; family: 'bitcoin' | 'evm' | 'solana'; network: 'mainnet' | 'testnet'; kind: 'hd' | 'watch'; address: string; path?: string }
 type Status = { hasVault: boolean; unlocked: boolean; vaultName: string }
@@ -24,7 +25,7 @@ export function App() {
   if (mode === 'import') return <Import onDone={enter} back={() => setMode('welcome')} replacing={st.hasVault} />
   return (
     <div className="center"><div className="card">
-      <h1>Slint</h1>
+      <img className="hero-cat" src={cat} alt="" /><h1>Slint</h1>
       <p>A wallet that lives on this computer. Your keys are encrypted here and never leave it.</p>
       <div className="row"><button className="btn" onClick={() => setMode('create')}>Create a new wallet</button>
         <button className="btn ghost" onClick={() => setMode('import')}>I have a recovery phrase</button></div>
@@ -102,7 +103,7 @@ function Wallet({ accts, setAccts, theme, setTheme, onLock }: { accts: Acct[]; s
   const [hidden, setHidden] = useState(localStorage.getItem('hide') === '1')
   const acct = accts.find(a => a.id === sel) ?? accts[0]
   return (<div className="shell">
-    <nav aria-label="Main"><div className="brand">Slint</div>
+    <nav aria-label="Main"><div className="brand"><img src={cat} alt="" />Slint</div>
       {(['portfolio', 'receive', 'settings'] as const).map(t => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)}</button>)}
       <div style={{ flex: 1 }} /><button onClick={onLock}>Lock now</button></nav>
     <main>
@@ -111,7 +112,7 @@ function Wallet({ accts, setAccts, theme, setTheme, onLock }: { accts: Acct[]; s
           {accts.map(a => <option key={a.id} value={a.id}>{a.name} · {NET(a)}</option>)}</select></label>
         {acct?.network === 'testnet' && <span className="pill test">TEST NETWORK · no real value</span>}</div>
       {tab === 'portfolio' && <section>
-        <h2>Portfolio <button className="btn ghost" onClick={() => { localStorage.setItem('hide', hidden ? '0' : '1'); setHidden(!hidden) }}>{hidden ? 'Show' : 'Hide'} balances</button></h2>
+        <div className="row spread"><h2>Portfolio</h2><button className="btn ghost" onClick={() => { localStorage.setItem('hide', hidden ? '0' : '1'); setHidden(!hidden) }}>{hidden ? 'Show' : 'Hide'} balances</button></div>
         <div className="banner">Balance and price providers are not connected in this build, so no balances are shown. Nothing here is estimated or faked. Receiving works now.</div>
         {accts.map(a => <div className="acct" key={a.id}><div><b>{a.name}</b> {a.kind === 'watch' && <span className="pill">watch-only</span>} <span className="pill">{NET(a)}</span>
           <div className="mono muted">{a.address}</div></div><span className="num muted">{hidden ? '•••' : 'unavailable'}</span></div>)}
@@ -127,7 +128,7 @@ function Receive({ a }: { a: Acct }) {
   const nat = a.family === 'bitcoin' ? 'BTC' : a.family === 'evm' ? 'ETH and tokens' : 'SOL and SPL tokens'
   return (<section className="card">
     <h2>Receive {nat}</h2><p>Network: <b>{NET(a)}</b>. Only send assets on this network to this address.</p>
-    {qr && <img src={qr} width={240} height={240} alt={`QR code for ${a.address}`} />}
+    {qr && <div className="qr"><img src={qr} width={240} height={240} alt={`QR code for ${a.address}`} /></div>}
     <div className="mono" aria-label="Full address">{a.address}</div>
     <p><button className="btn" onClick={async () => { await navigator.clipboard.writeText(a.address); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>Copy address</button> <span role="status">{copied ? 'Copied' : ''}</span></p>
   </section>)
