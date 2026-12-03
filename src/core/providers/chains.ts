@@ -1,64 +1,63 @@
-import { createPublicClient, http, parseAbi, getAddress, type Hex } from 'viem'
-import { mainnet, sepolia } from 'viem/chains'
-import type { Env } from '../../shared/types'
-import type { TokenDef } from '../tokens'
+import { createPublicClient, defineChain, fallback, http, parseAbi, getAddress, type Hex, type PublicClient } from 'viem'
+import type { NetDef } from '../networks'
+import { NET_BY_KEY } from '../networks'
+import { Address } from '@ton/core'
+import { EndpointPool, getJson, Pools, postJson, postText, HttpError } from './pool'
 
-export const RPC = {
-  evm: { mainnet: 'https://ethereum-rpc.publicnode.com', testnet: 'https://ethereum-sepolia-rpc.publicnode.com' },
-  solana: { mainnet: 'https://api.mainnet-beta.solana.com', testnet: 'https://api.devnet.solana.com' },
-  btc: { mainnet: 'https://mempool.space/api', testnet: 'https://mempool.space/testnet4/api' }
-} as const
-export const EXPLORER = {
-  evm: { mainnet: 'https://etherscan.io', testnet: 'https://sepolia.etherscan.io' },
-  solana: { mainnet: 'https://explorer.solana.com', testnet: 'https://explorer.solana.com' },
-  btc: { mainnet: 'https://mempool.space', testnet: 'https://mempool.space/testnet4' }
-} as const
+/**
+ * Chain readers. Every call goes through an EndpointPool, so a failing public node fails over to the next one
+ * instead of blanking a balance. Custom endpoints (Settings) are tried first when set.
+ */
+export const pools = new Pools({ ...Object.fromEntries(Object.values(NET_BY_KEY).map(n => [n.key, n.rpcs])), 'ton-v3': ['https://toncenter.com/api'], 'ton-testnet-v3': ['https://testnet.toncenter.com/api'] }, () => customRpc)
+let customRpc: Record<string, string> = {}
+export const setCustomRpc = (m: Record<string, string>) => { customRpc = { ...m } }
+const net = (key: string): NetDef => { const n = NET_BY_KEY[key]; if (!n) throw new Error(`Unknown network ${key}`); return n }
 
-async function fetchJson(url: string, init?: RequestInit, ms = 12_000): Promise<any> {
-  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms)
-  try {
-    const r = await fetch(url, { ...init, signal: ac.signal })
-    if (!r.ok) throw new Error(`HTTP ${r.status}`)
-    return await r.json()
-  } finally { clearTimeout(t) }
+// ---------------------------------------------------------------- EVM
+const clients = new Map<string, { urls: string; c: PublicClient }>()
+/** viem client over a ranked fallback transport (several endpoints, automatic failover). */
+export function evmClient(key: string): PublicClient {
+  const n = net(key); const urls = pools.get(key).urls
+  const hit = clients.get(key); if (hit && hit.urls === urls.join()) return hit.c
+  const chain = defineChain({ id: n.chainId!, name: n.label, nativeCurrency: { name: n.native.name, symbol: n.native.symbol, decimals: n.native.decimals }, rpcUrls: { default: { http: urls } }, contracts: { multicall3: { address: '0xcA11bde05977b3631167028862bE2a173976CA11' } } })
+  const c = createPublicClient({ chain, transport: fallback(urls.map(u => http(u, { timeout: 9000, retryCount: 0 })), { rank: false, retryCount: 1 }), batch: { multicall: true } }) as PublicClient
+  void n; clients.set(key, { urls: urls.join(), c }); return c
 }
-
-// ---------- EVM
 const ERC20_BAL = parseAbi(['function balanceOf(address) view returns (uint256)'])
-export async function evmBalances(env: Env, address: string, tokens: TokenDef[]) {
-  const client = createPublicClient({ chain: env === 'mainnet' ? mainnet : sepolia, transport: http(RPC.evm[env], { timeout: 12_000, retryCount: 1 }) })
-  const addr = getAddress(address)
-  const [native, tok] = await Promise.all([
-    client.getBalance({ address: addr }),
-    tokens.length
-      ? client.multicall({ allowFailure: true, contracts: tokens.map(t => ({ address: t.address as Hex, abi: ERC20_BAL, functionName: 'balanceOf' as const, args: [addr] as const })) })
-      : Promise.resolve([])
-  ])
+export async function evmBalances(key: string, address: string, tokens: { address: string }[]) {
+  const c = evmClient(key); const addr = getAddress(address)
+  const native = await c.getBalance({ address: addr })
   const out: Record<string, bigint | null> = {}
-  tokens.forEach((t, i) => { const r = (tok as any[])[i]; out[t.address] = r && r.status === 'success' ? (r.result as bigint) : null })
+  // chunk big lists so one oversized multicall cannot fail everything
+  for (let i = 0; i < tokens.length; i += 150) {
+    const part = tokens.slice(i, i + 150)
+    const r = await c.multicall({ allowFailure: true, contracts: part.map(t => ({ address: t.address as Hex, abi: ERC20_BAL, functionName: 'balanceOf' as const, args: [addr] as const })) })
+    part.forEach((t, j) => { const x = r[j]; out[t.address] = x && x.status === 'success' ? (x.result as bigint) : null })
+  }
   return { native, tokens: out }
 }
 
-// ---------- Bitcoin (esplora-compatible API)
-export async function btcBalance(env: Env, address: string): Promise<bigint> {
-  const j = await fetchJson(`${RPC.btc[env]}/address/${address}`)
+// ---------------------------------------------------------------- UTXO (esplora-compatible: bitcoin, litecoin)
+export const esplora = <T>(key: string, path: string): Promise<T> => pools.get(key).run((u, s) => getJson(`${u}${path}`, s))
+export async function utxoBalance(key: string, address: string): Promise<bigint> {
+  const j = await esplora<any>(key, `/address/${address}`)
   const c = j.chain_stats, m = j.mempool_stats
   return BigInt(c.funded_txo_sum) - BigInt(c.spent_txo_sum) + BigInt(m.funded_txo_sum) - BigInt(m.spent_txo_sum)
 }
 
-// ---------- Solana
-async function solRpc(env: Env, method: string, params: unknown[]) {
-  const j = await fetchJson(RPC.solana[env], { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
-  if (j.error) throw new Error(j.error.message)
+// ---------------------------------------------------------------- Solana
+export const solRpc = (key: string, method: string, params: unknown[]) => pools.get(key).run(async (u, s) => {
+  const j = await postJson(u, { jsonrpc: '2.0', id: 1, method, params }, s)
+  if (j.error) { const e = new HttpError(j.error.code === 429 ? 429 : 200, j.error.message); throw e }
   return j.result
-}
+})
 export const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 export const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
-export async function solBalances(env: Env, owner: string) {
+export async function solBalances(key: string, owner: string) {
   const [bal, a, b] = await Promise.all([
-    solRpc(env, 'getBalance', [owner, { commitment: 'confirmed' }]),
-    solRpc(env, 'getTokenAccountsByOwner', [owner, { programId: TOKEN_PROGRAM }, { encoding: 'jsonParsed', commitment: 'confirmed' }]),
-    solRpc(env, 'getTokenAccountsByOwner', [owner, { programId: TOKEN_2022_PROGRAM }, { encoding: 'jsonParsed', commitment: 'confirmed' }])
+    solRpc(key, 'getBalance', [owner, { commitment: 'confirmed' }]),
+    solRpc(key, 'getTokenAccountsByOwner', [owner, { programId: TOKEN_PROGRAM }, { encoding: 'jsonParsed', commitment: 'confirmed' }]),
+    solRpc(key, 'getTokenAccountsByOwner', [owner, { programId: TOKEN_2022_PROGRAM }, { encoding: 'jsonParsed', commitment: 'confirmed' }])
   ])
   const mints: Record<string, { amount: bigint; decimals: number }> = {}
   for (const acc of [...a.value, ...b.value]) {
@@ -68,4 +67,38 @@ export async function solBalances(env: Env, owner: string) {
   }
   return { native: BigInt(bal.value), mints }
 }
-export { fetchJson, solRpc }
+
+// ---------------------------------------------------------------- TON (toncenter v2/v3 style APIs)
+export const tonV2 = <T>(key: string, method: string, params: Record<string, string> = {}): Promise<T> =>
+  pools.get(key).run(async (u, s) => { const j = await getJson(`${u}/v2/${method}?${new URLSearchParams(params)}`, s); if (j.ok === false) throw new Error(j.error ?? 'TON API error'); return j.result })
+export const tonV3 = <T>(key: string, path: string, params: Record<string, string> = {}): Promise<T> =>
+  pools.get(key === 'ton' ? 'ton-v3' : 'ton-testnet-v3').run((u, s) => getJson(`${u}/v3/${path}?${new URLSearchParams(params)}`, s))
+export interface JettonHolding { master: string; masterFriendly: string; walletAddress: string; balance: bigint; symbol: string; name: string; decimals: number; scam: boolean }
+const TONAPI = (key: string) => (key === 'ton' ? 'https://tonapi.io/v2' : 'https://testnet.tonapi.io/v2')
+async function tonapiBalances(key: string, owner: string) {
+  const [acc, jet] = await Promise.all([getJson(`${TONAPI(key)}/accounts/${encodeURIComponent(owner)}`, AbortSignal.timeout(10_000)).catch(() => null), getJson(`${TONAPI(key)}/accounts/${encodeURIComponent(owner)}/jettons`, AbortSignal.timeout(10_000))])
+  const jettons: JettonHolding[] = (jet.balances ?? []).map((b: any) => ({ master: b.jetton.address, masterFriendly: Address.parseRaw(b.jetton.address).toString({ bounceable: true, testOnly: key !== 'ton' }), walletAddress: b.wallet_address?.address ?? '', balance: BigInt(b.balance),
+    symbol: String(b.jetton.symbol ?? '').slice(0, 20) || 'JETTON', name: String(b.jetton.name ?? 'Unknown jetton').slice(0, 48), decimals: Number(b.jetton.decimals ?? 9), scam: b.jetton.verification === 'blacklist' }))
+  return { native: acc ? BigInt(acc.balance ?? 0) : null, jettons }
+}
+export async function tonBalances(key: string, owner: string) {
+  // primary: toncenter (balance + indexer). Fallback: tonapi.io, which has its own limits and its own uptime.
+  try {
+    const native = BigInt(await tonV2<string>(key, 'getAddressBalance', { address: owner }).catch(async e => { if (/uninit|not.*exist/i.test(String(e.message))) return '0'; throw e }))
+    const jettons: JettonHolding[] = []
+    const r = await tonV3<any>(key, 'jetton/wallets', { owner_address: owner, limit: '100', offset: '0' })
+    const meta = r.metadata ?? {}, book = r.address_book ?? {}
+    for (const w of r.jetton_wallets ?? []) {
+      const m = meta[w.jetton]?.token_info?.find((t: any) => t.type === 'jetton_masters') ?? {}
+      jettons.push({ master: w.jetton, masterFriendly: book[w.jetton]?.user_friendly ?? w.jetton, walletAddress: book[w.address]?.user_friendly ?? w.address, balance: BigInt(w.balance),
+        symbol: String(m.symbol ?? '').slice(0, 20) || 'JETTON', name: String(m.name ?? 'Unknown jetton').slice(0, 48), decimals: Number(m.extra?.decimals ?? m.decimals ?? 9) || 9, scam: !!m.is_scam })
+    }
+    return { native, jettons }
+  } catch (primary) {
+    const r = await tonapiBalances(key, owner).catch(() => { throw primary })
+    if (r.native === null) throw primary
+    return { native: r.native, jettons: r.jettons }
+  }
+}
+export const tonSendBoc = (key: string, boc: string) => pools.get(key).run((u, s) => postJson(`${u}/v2/sendBoc`, { boc }, s))
+export { postText }

@@ -3,7 +3,7 @@ import cat from './assets/slint-logo.png'
 import type { Family } from '../shared/types'
 import type { Acct } from './types'
 
-const FAM: Record<Family, string> = { bitcoin: 'Bitcoin', evm: 'Ethereum (EVM)', solana: 'Solana' }
+const FAM: Record<Family, string> = { bitcoin: 'Bitcoin', litecoin: 'Litecoin', evm: 'Ethereum networks (EVM)', solana: 'Solana', ton: 'TON' }
 const useErr = () => { const [e, s] = useState(''); return [e, (x: unknown) => s(x instanceof Error ? x.message : String(x)), () => s('')] as const }
 
 export function Welcome({ onCreate, onImport }: { onCreate: () => void; onImport: () => void }) {

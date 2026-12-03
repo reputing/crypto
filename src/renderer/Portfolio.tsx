@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { ArrowDownToLine, ArrowUpRight, Calendar, Check, ChevronDown, ChevronRight, EyeOff, Eye, ArrowDown, ArrowUp, GitFork, RefreshCw } from 'lucide-react'
+import { WifiOff, ArrowDownToLine, ArrowUpRight, Calendar, Check, ChevronDown, ChevronRight, EyeOff, Eye, ArrowDown, ArrowUp, GitFork, RefreshCw } from 'lucide-react'
 import type { ActivityItem, AssetView, Env, HistoryView, PortfolioView, ActivityView } from '../shared/types'
 import { fmtFiat, fmtPct, fmtUnits } from '../shared/format'
 import { usePrefs, type RangeKey } from './prefs'
+import { groupAssets, type AssetGroup } from './assets'
 import { Clasp } from './components/Clasp'
 import { Charm } from './components/Charm'
 import { Chart } from './components/Chart'
@@ -27,7 +28,8 @@ export interface PortfolioProps {
   setCustom: (c: { from: number; to: number } | null) => void
   preview: boolean
   onSend: () => void; onReceive: () => void; onRefresh: () => void
-  onOpenAsset: (a: AssetView) => void; onOpenActivity: () => void
+  onOpenAsset: (g: AssetGroup) => void; onOpenActivity: () => void; onOpenUnverified?: () => void
+  online?: boolean
 }
 
 export function amountText(a: Pick<AssetView, 'balanceBase' | 'decimals' | 'dp' | 'symbol'>, hidden: boolean) {
@@ -53,8 +55,11 @@ export function PortfolioScreen(x: PortfolioProps) {
   const { p, set } = usePrefs()
   const pf = x.pf.data
   const hidden = p.hideBalance
-  const assets = useMemo(() => (pf?.assets ?? []).filter(a => a.listed), [pf])
-  const shown = assets.filter(a => a.native || (a.balanceBase !== null && a.balanceBase !== '0'))
+  const { groups: allGroups, unverified } = useMemo(() => groupAssets(pf?.assets ?? [], pf?.env ?? p.env), [pf, p.env])
+  const shown = allGroups.filter(g => !g.members.every(m => p.hiddenAssets.includes(m.id)))
+  const notOk = pf ? Object.values(pf.nets).filter(n => n.status !== 'ok') : []
+  const offline = x.online === false || !!pf?.offline
+  const asOf = pf?.fetchedAt
   const utc = x.preview
   const range = x.custom ? `${fmtDay(x.custom.from, utc)} – ${fmtDay(x.custom.to, utc)}` : (() => {
     const pts = x.history.view?.points; if (pts && pts.length > 1) return `${fmtDay(pts[0].t, utc)} – ${fmtDay(pts[pts.length - 1].t, utc)}`
@@ -92,7 +97,12 @@ export function PortfolioScreen(x: PortfolioProps) {
             <button className="btn-recv" onClick={x.onReceive}><ArrowDownToLine size={19} strokeWidth={1.9}/>Receive</button>
           </div>
         </div>
-        {x.pf.error && <div className="inline-err" role="alert">{x.pf.error === 'LOCKED' ? 'Wallet is locked.' : `Could not refresh: ${x.pf.error}`} <button className="linkish" onClick={x.onRefresh}>Retry</button></div>}
+        {(offline || notOk.length > 0 || x.pf.error) && !x.preview && (
+          <div className="stale-note" role="status">
+            <WifiOff size={14}/>
+            <span>{offline ? 'No connection.' : notOk.length ? `Could not reach ${notOk.map(n => n.label).slice(0, 3).join(', ')}${notOk.length > 3 ? ` and ${notOk.length - 3} more` : ''}.` : 'Could not refresh.'} Showing last known balances{asOf ? ` from ${new Date(asOf).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}. Retrying automatically.</span>
+            <button className="linkish" onClick={x.onRefresh}>Retry now</button>
+          </div>)}
 
         <div className="card chart-card">
           <div className="cc-head">
@@ -116,14 +126,15 @@ export function PortfolioScreen(x: PortfolioProps) {
 
         <div className="assets-head"><h2>Assets</h2><span className="muted num">{shown.length} asset{shown.length === 1 ? '' : 's'}{'\u00a0\u00a0•\u00a0\u00a0'}{hidden ? HIDDEN : pf?.totalFiat != null ? (pf.complete ? '' : '≥ ') + fmtFiat(pf.totalFiat, p.currency) : 'No value'}</span></div>
         <div className="assets-list" role="list">
-          {shown.map(a => (
-            <button key={a.id} role="listitem" className="arow" onClick={() => x.onOpenAsset(a)} aria-label={`${a.name}, open details`}>
-              <span className="a-id"><TokenIcon asset={a}/><span className="a-name"><b>{a.name}</b><small>{a.symbol}{a.chain === 'evm' && !a.native || a.chain === 'solana' && !a.native ? ` · ${a.chain === 'evm' ? 'ERC-20' : 'SPL'}` : ''}</small></span></span>
-              <span className="a-amt"><b className="num">{a.balanceBase === null ? 'Unavailable' : hidden ? HIDDEN : a.fiat !== null ? fmtFiat(a.fiat, p.currency) : '—'}</b><small className="num">{a.balanceBase === null ? 'Could not read balance' : hidden ? HIDDEN : fmtUnits(a.balanceBase, a.decimals, a.dp) + ' ' + a.symbol}</small></span>
-              <span className="a-pct num">{a.allocation !== null ? `${a.allocation.toFixed(1)}%` : '—'}</span>
+          {shown.map(g => (
+            <button key={g.key} role="listitem" className="arow" onClick={() => x.onOpenAsset(g)} aria-label={`${g.name}, open details`}>
+              <span className="a-id"><TokenIcon asset={g.icon}/><span className="a-name"><b>{g.name}</b><small>{g.symbol}{g.members.length > 1 ? ` · ${g.members.filter(m => m.balanceBase && m.balanceBase !== '0').length || 1} network${g.members.filter(m => m.balanceBase && m.balanceBase !== '0').length > 1 ? 's' : ''}` : !g.native ? ` · ${g.icon.chainLabel}` : ''}</small></span></span>
+              <span className="a-amt"><b className="num">{g.balance === null ? 'Unavailable' : hidden ? HIDDEN : g.fiat !== null ? (g.partial ? '≥ ' : '') + fmtFiat(g.fiat, p.currency) : '—'}</b><small className="num">{g.balance === null ? 'Could not read balance' : hidden ? HIDDEN : (g.partial ? '≥ ' : '') + fmtUnits(g.balance.base, g.balance.decimals, g.dp) + ' ' + g.symbol}{g.stale && !hidden ? ' · last known' : ''}</small></span>
+              <span className="a-pct num">{g.allocation !== null ? `${g.allocation.toFixed(1)}%` : '—'}</span>
               <ChevronRight size={20} strokeWidth={1.7} className="a-chev"/>
             </button>
           ))}
+          {unverified.length > 0 && x.onOpenUnverified && <button className="arow unv" onClick={x.onOpenUnverified}><span className="a-id"><span className="unv-ic" aria-hidden="true">?</span><span className="a-name"><b>{unverified.length} unverified token{unverified.length === 1 ? '' : 's'}</b><small>Received on your addresses. Not checked by Slint.</small></span></span><span/><span/><ChevronRight size={20} strokeWidth={1.7} className="a-chev"/></button>}
           {!shown.length && <div className="empty-note">{x.pf.loading ? 'Loading balances…' : 'No assets to show.'}</div>}
         </div>
       </section>

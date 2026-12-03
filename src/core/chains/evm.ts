@@ -1,17 +1,19 @@
 import {
-  createPublicClient, http, isAddress, getAddress, encodeFunctionData, parseAbi, serializeTransaction,
+  isAddress, getAddress, encodeFunctionData, parseAbi, serializeTransaction,
   type Hex, type PublicClient, type TransactionSerializableEIP1559
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
-import { sepolia, mainnet } from 'viem/chains'
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { NET_BY_KEY } from '../networks'
+import { evmClient } from '../providers/chains'
 
-export interface EvmChain { key: 'eth' | 'sepolia'; name: string; chainId: number; network: 'mainnet' | 'testnet'; symbol: string; rpc: string; explorer: string }
-export const EVM_CHAINS: Record<string, EvmChain> = {
-  mainnet: { key: 'eth', name: 'Ethereum', chainId: 1, network: 'mainnet', symbol: 'ETH', rpc: 'https://ethereum-rpc.publicnode.com', explorer: 'https://etherscan.io' },
-  testnet: { key: 'sepolia', name: 'Ethereum Sepolia', chainId: 11155111, network: 'testnet', symbol: 'ETH', rpc: 'https://ethereum-sepolia-rpc.publicnode.com', explorer: 'https://sepolia.etherscan.io' }
+export interface EvmChain { key: string; netKey: string; name: string; chainId: number; network: 'mainnet' | 'testnet'; symbol: string; explorer: string }
+export const evmChainOf = (netKey: string): EvmChain => {
+  const n = NET_BY_KEY[netKey]; if (!n || n.family !== 'evm') throw new Error(`Not an EVM network: ${netKey}`)
+  return { key: n.key, netKey: n.key, name: n.label, chainId: n.chainId!, network: n.env, symbol: n.native.symbol, explorer: n.explorer }
 }
-void sepolia; void mainnet
+/** Ethereum + Sepolia, used by the dapp bridge. All other EVM networks go through evmChainOf(netKey). */
+export const EVM_CHAINS: Record<'mainnet' | 'testnet', EvmChain> = { mainnet: evmChainOf('ethereum'), testnet: evmChainOf('sepolia') }
 
 const ERC20 = parseAbi([
   'function transfer(address to, uint256 amount) returns (bool)',
@@ -35,8 +37,7 @@ export interface Prepared {
 /** Minimal client surface so tests can inject a fake; production uses viem's PublicClient. */
 export type EvmClient = Pick<PublicClient, 'getBalance' | 'estimateGas' | 'getTransactionCount' | 'estimateFeesPerGas' | 'sendRawTransaction' | 'getTransactionReceipt' | 'getTransaction' | 'readContract' | 'getChainId'>
 
-export const makeClient = (chain: EvmChain, rpc = chain.rpc): EvmClient =>
-  createPublicClient({ transport: http(rpc, { timeout: 15_000, retryCount: 1 }) }) as unknown as EvmClient
+export const makeClient = (chain: EvmChain): EvmClient => evmClient(chain.netKey) as unknown as EvmClient
 
 export function parseRecipient(input: string): `0x${string}` {
   const s = input.trim()

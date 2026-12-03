@@ -14,6 +14,7 @@ export interface Prefs {
   clasp: boolean; charm: boolean; folds: number
   sidebar: 'hidden' | 'rail' | 'expanded'
   navOrder: string[]; navHidden: string[]
+  layout: 'compact' | 'comfortable' | 'wide' | 'full'
   hideBalance: boolean
   hiddenAssets: string[]
   currency: Currency
@@ -28,7 +29,7 @@ export const NAV_ITEMS = [
 ] as const
 export const DEFAULTS: Prefs = {
   theme: 'blackberry', accent: '', blur: 14, glass: 1, radius: 'modest', density: 'comfortable', fontScale: 1, motion: 'full',
-  clasp: true, charm: true, folds: 1, sidebar: 'hidden', navOrder: NAV_ITEMS.map(n => n.id), navHidden: [], hideBalance: false, hiddenAssets: [],
+  clasp: true, charm: true, folds: 1, sidebar: 'hidden', navOrder: NAV_ITEMS.map(n => n.id), navHidden: [], layout: 'comfortable', hideBalance: false, hiddenAssets: [],
   currency: 'USD', env: 'mainnet', chartStyle: 'smooth', chartFill: true, range: '30D'
 }
 const KEY = 'slint.prefs.v1'
@@ -46,6 +47,8 @@ export function PrefsProvider({ children, fixed }: { children: ReactNode; fixed?
     r.dataset.theme = p.theme; r.dataset.density = p.density; r.dataset.radius = p.radius; r.dataset.motion = p.motion
     r.style.setProperty('--blur', `${p.blur}px`); r.style.setProperty('--glass-k', String(p.glass))
     r.style.setProperty('--font-scale', String(p.fontScale)); r.style.setProperty('--folds', String(p.folds))
+    const L = { compact: [1120, 780], comfortable: [1280, 830], wide: [1560, 960], full: [100000, 100000] }[p.layout] ?? [1280, 830]
+    r.style.setProperty('--stage-w', `${L[0]}px`); r.style.setProperty('--stage-h', `${L[1]}px`)
     if (p.accent) r.style.setProperty('--accent-user', p.accent); else r.style.removeProperty('--accent-user')
     try { localStorage.setItem(KEY, JSON.stringify(p)) } catch { /* storage unavailable */ }
   }, [p])

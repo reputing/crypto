@@ -4,30 +4,38 @@ import { ExternalLink } from 'lucide-react'
 import type { AssetView, Env, SendReview } from '../shared/types'
 import { fmtUnits } from '../shared/format'
 import { parseUnits } from '../core/amounts'
+import { wrongNetworkMessage } from '../core/address'
 import { Dialog } from './components/Dialog'
+import { NetworkPicker } from './components/NetworkPicker'
 import { CopyButton, Field } from './components/ui'
 import { netLabel, type Acct } from './types'
 
 const TESTBADGE = <span className="tag test">TEST NETWORK · no real value</span>
 
-/** Receive: pick the account/network (and a specific asset); QR and copy both encode exactly the address printed. */
-export function ReceiveDialog({ accounts, env, asset, onClose, preview }: { accounts: Acct[]; env: Env; asset: AssetView | null; onClose: () => void; preview: boolean }) {
-  const candidates = useMemo(() => accounts.filter(a => a.network === env && (!asset || a.family === asset.chain)), [accounts, env, asset])
+/** Receive: pick the asset and the NETWORK; the QR and copy button both encode exactly the address printed. */
+export function ReceiveDialog({ accounts, env, asset, members, onClose, preview }: { accounts: Acct[]; env: Env; asset: AssetView | null; members?: AssetView[]; onClose: () => void; preview: boolean }) {
+  const [sel, setSel] = useState<string>(asset?.network ?? '')
+  const cur = members?.find(m => m.network === sel) ?? asset
+  const candidates = useMemo(() => accounts.filter(a => a.network === env && (!cur || a.family === cur.chain)), [accounts, env, cur])
   const [id, setId] = useState(candidates[0]?.id ?? '')
   const acct = candidates.find(a => a.id === id) ?? candidates[0]
   const [qr, setQr] = useState('')
   useEffect(() => { if (acct) void QRCode.toDataURL(acct.address, { margin: 1, width: 232 }).then(setQr) }, [acct?.address])
   if (preview) return <Dialog title="Receive" onClose={onClose}><div className="notice">This is preview data, not a wallet. Open a real wallet to get a receiving address.</div></Dialog>
-  const what = asset ? `${asset.name} (${asset.symbol})` : acct ? (acct.family === 'bitcoin' ? 'Bitcoin (BTC)' : acct.family === 'evm' ? 'ETH and ERC-20 tokens' : 'SOL and SPL tokens') : ''
+  const what = cur ? `${cur.name} (${cur.symbol})` : acct ? 'assets on this network' : ''
+  const where = cur?.chainLabel ?? (acct ? netLabel(acct) : '')
   return (
-    <Dialog title={`Receive ${asset?.symbol ?? ''}`.trim()} onClose={onClose}>
+    <Dialog title={`Receive ${cur?.symbol ?? ''}`.trim()} onClose={onClose}>
       {!acct ? <div className="notice">No account for this network.</div> : <>
+        {members && members.length > 1 && <div style={{ marginBottom: 10 }}><NetworkPicker label="Receive on network" value={sel || members[0].network} onChange={setSel} rows={members.map(m => ({ key: m.network, label: m.chainLabel, amount: '', icon: m }))}/></div>}
         {candidates.length > 1 && <Field label="Account"><select value={acct.id} onChange={e => setId(e.target.value)}>{candidates.map(a => <option key={a.id} value={a.id}>{a.name} · {netLabel(a)}</option>)}</select></Field>}
-        <p style={{ margin: '4px 0 10px' }}>Network: <b>{netLabel(acct)}</b> {env === 'testnet' && TESTBADGE}</p>
+        <p style={{ margin: '4px 0 10px' }}>Network: <b>{where}</b> {env === 'testnet' && TESTBADGE}</p>
         <div style={{ textAlign: 'center' }}>{qr && <div className="qr"><img src={qr} width={232} height={232} alt={`QR code for ${acct.address}`}/></div>}</div>
         <div className="mono" aria-label="Full address" style={{ margin: '12px 0' }}>{acct.address}</div>
         <div className="row"><CopyButton text={acct.address} label="Copy address"/></div>
-        <div className="notice warn" style={{ marginTop: 14 }}>Only send <b>{what}</b> on <b>{netLabel(acct)}</b> to this address. Assets sent on a different network can be lost.</div>
+        <div className="notice warn" style={{ marginTop: 14 }}>Only send <b>{what}</b> on <b>{where}</b> to this address. Funds sent on a different network or chain are not guaranteed to be recoverable.</div>
+        {acct.family === 'evm' && <div className="notice" style={{ marginTop: 8 }}>This address is the same on every Ethereum-type network (Ethereum, Base, Optimism, Arbitrum, Polygon, BNB, Avalanche). If someone sent funds on a different one of those networks, they are still yours: switch the network above to see them.</div>}
+        {acct.family === 'ton' && <div className="notice" style={{ marginTop: 8 }}>TON accepts Toncoin and TON-network tokens (jettons, such as USDT on TON). Tokens that arrive here show up under Assets, even ones Slint does not recognise.</div>}
         {acct.kind === 'watch' && <div className="notice">Watch-only account: you can receive here but cannot sign from it.</div>}
       </>}
     </Dialog>
@@ -35,15 +43,16 @@ export function ReceiveDialog({ accounts, env, asset, onClose, preview }: { acco
 }
 
 type SendStep = 'form' | 'review' | 'sent'
-/** Send: form -> prepare (privileged process builds and freezes the payload) -> review -> single confirm. */
-export function SendDialog({ accounts, assets, env, initial, onClose, onSent, preview }: { accounts: Acct[]; assets: AssetView[]; env: Env; initial: AssetView | null; onClose: () => void; onSent: () => void; preview: boolean }) {
-  const sendable = assets.filter(a => a.listed && (a.native || (a.balanceBase !== null && a.balanceBase !== '0')))
-  const [assetId, setAssetId] = useState(initial?.id ?? sendable.find(a => a.chain === 'evm')?.id ?? sendable[0]?.id ?? '')
+/** Send: network-explicit form -> prepare (privileged process freezes the payload) -> review -> single confirm -> copyable transaction link. */
+export function SendDialog({ accounts, assets, env, initial, mode = 'send', onClose, onSent, preview }: { accounts: Acct[]; assets: AssetView[]; env: Env; initial: AssetView | null; mode?: 'send' | 'move'; onClose: () => void; onSent: () => void; preview: boolean }) {
+  const sendable = assets.filter(a => a.balanceBase !== null && (a.native ? true : a.balanceBase !== '0') && (!a.native || true))
+  const [assetId, setAssetId] = useState(initial?.id ?? sendable.find(a => a.chain === 'evm' && a.native)?.id ?? sendable.find(a => a.chain === 'evm')?.id ?? sendable[0]?.id ?? '')
   const asset = assets.find(a => a.id === assetId)
-  const candidates = accounts.filter(a => a.network === env && asset && a.family === asset.chain && a.kind === 'hd')
+  const candidates = accounts.filter(a => asset && a.family === asset.chain && a.network === env && a.kind !== 'watch')
   const [accId, setAccId] = useState(candidates[0]?.id ?? '')
   const acct = candidates.find(a => a.id === accId) ?? candidates[0]
-  const [to, setTo] = useState(''); const [amount, setAmount] = useState(''); const [max, setMax] = useState(false)
+  const own = accounts.filter(a => asset && a.family === asset.chain && a.network === env && a.id !== acct?.id)
+  const [to, setTo] = useState(''); const [amount, setAmount] = useState(''); const [max, setMax] = useState(mode === 'move')
   const [step, setStep] = useState<SendStep>('form'); const [review, setReview] = useState<SendReview | null>(null)
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [result, setResult] = useState<{ hash: string; explorerUrl: string } | null>(null)
   const [left, setLeft] = useState(0)
@@ -51,6 +60,7 @@ export function SendDialog({ accounts, assets, env, initial, onClose, onSent, pr
   useEffect(() => () => { if (review && step === 'review') void window.slint.cancelSend(review.id).catch(() => {}) }, [review, step])
   if (preview) return <Dialog title="Send" onClose={onClose}><div className="notice">This is preview data, not a wallet. Open a real wallet to send.</div></Dialog>
   const unsupported = asset && asset.chain !== 'evm'
+  const wrong = asset && to.trim() ? wrongNetworkMessage(to, asset.chain, env) : null
   const amtOk = max || (() => { try { return parseUnits(amount, asset?.decimals ?? 18) > 0n } catch { return false } })()
   const prepare = async () => {
     if (!acct || !asset) return
@@ -64,26 +74,30 @@ export function SendDialog({ accounts, assets, env, initial, onClose, onSent, pr
     try { setResult(await window.slint.confirmSend(review.id)); setStep('sent'); onSent() }
     catch (e) { setErr((e as Error).message); setReview(null); setStep('form') } finally { setBusy(false) }
   }
+  const title = mode === 'move' ? 'Move funds' : 'Send'
   const footer = step === 'form'
-    ? <><button className="ghost-btn" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy || !acct || !to.trim() || !amtOk || !!unsupported} onClick={prepare}>{busy ? 'Preparing…' : 'Review'}</button></>
+    ? <><button className="ghost-btn" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy || !acct || !to.trim() || !amtOk || !!unsupported || !!wrong} onClick={prepare}>{busy ? 'Preparing…' : 'Review'}</button></>
     : step === 'review' && review
       ? <><button className="ghost-btn" onClick={() => { void window.slint.cancelSend(review.id).catch(() => {}); setReview(null); setStep('form') }}>Back</button>
         <button className="btn-primary" disabled={busy || left === 0 || review.simulation.status === 'reverted'} onClick={confirm}>{busy ? 'Signing…' : left === 0 ? 'Expired' : 'Confirm and send'}</button></>
       : <button className="btn-primary" onClick={onClose}>Done</button>
   return (
-    <Dialog title="Send" onClose={onClose} footer={footer} wide>
+    <Dialog title={title} onClose={onClose} footer={footer} wide>
       {step === 'form' && <>
-        <Field label="Asset"><select value={assetId} onChange={e => { setAssetId(e.target.value); setAccId(''); setMax(false) }}>{sendable.map(a => <option key={a.id} value={a.id}>{a.name} ({a.symbol}) · {a.chainLabel}</option>)}</select></Field>
+        <Field label="Asset and network" hint="Every asset is listed per network. Make sure the network matches where the recipient expects the funds."><select value={assetId} onChange={e => { setAssetId(e.target.value); setAccId(''); if (mode !== 'move') setMax(false) }}>{sendable.map(a => <option key={a.id} value={a.id}>{a.name} ({a.symbol}) · on {a.chainLabel}{a.listed ? '' : ' · unverified'}</option>)}</select></Field>
         {unsupported
-          ? <div className="notice warn">Sending {asset!.symbol} on {asset!.chainLabel} is not available in this build yet. Ethereum-network assets (ETH and ERC-20 tokens such as USDC and USDT) can be sent now. You can still receive and view this asset.</div>
+          ? <div className="notice warn">Sending {asset!.symbol} on {asset!.chainLabel} is not available in this build yet. You can still receive it and view it.</div>
           : <>
             <Field label="From account"><select value={acct?.id ?? ''} onChange={e => setAccId(e.target.value)}>{candidates.map(a => <option key={a.id} value={a.id}>{a.name} · {netLabel(a)}</option>)}</select></Field>
             {!candidates.length && <div className="notice warn">No signing account on this network (watch-only accounts cannot sign).</div>}
-            <Field label="Recipient address" hint={asset ? `Must be an address on ${asset.chainLabel}` : undefined}><input data-autofocus value={to} onChange={e => setTo(e.target.value)} spellCheck={false} autoComplete="off" placeholder="0x…"/></Field>
+            {mode === 'move'
+              ? <Field label="Move to one of your accounts"><select value={to} onChange={e => setTo(e.target.value)}><option value="">Choose an account</option>{own.map(a => <option key={a.id} value={a.address}>{a.name} · {a.address.slice(0, 10)}…{a.address.slice(-6)}</option>)}</select></Field>
+              : <Field label="Recipient address" hint={asset ? `Must be an address on ${asset.chainLabel}` : undefined}><input data-autofocus value={to} onChange={e => setTo(e.target.value)} spellCheck={false} autoComplete="off" placeholder="Paste the full address"/></Field>}
+            {wrong && <div className="notice warn" role="alert">{wrong}</div>}
             <Field label={`Amount (${asset?.symbol})`}>
-              <div className="row"><input style={{ flex: 1 }} inputMode="decimal" value={max ? 'Maximum available' : amount} disabled={max} onChange={e => setAmount(e.target.value)} placeholder="0.0"/><button className="ghost-btn" onClick={() => setMax(m => !m)} aria-pressed={max}>{max ? 'Enter amount' : 'Send max'}</button></div>
+              <div className="row"><input style={{ flex: 1 }} inputMode="decimal" value={max ? 'Maximum available' : amount} disabled={max} onChange={e => setAmount(e.target.value)} placeholder="0.0"/>{mode !== 'move' && <button className="ghost-btn" onClick={() => setMax(m => !m)} aria-pressed={max}>{max ? 'Enter amount' : 'Send max'}</button>}</div>
             </Field>
-            {asset?.balanceBase != null && <small className="muted">Available: {fmtUnits(asset.balanceBase, asset.decimals, Math.min(asset.decimals, 8))} {asset.symbol}</small>}
+            {asset?.balanceBase != null && <small className="muted">Available: {fmtUnits(asset.balanceBase, asset.decimals, Math.min(asset.decimals, 8))} {asset.symbol} on {asset.chainLabel}</small>}
           </>}
         {err && <div className="err" role="alert">{err}</div>}
       </>}
@@ -107,8 +121,9 @@ export function SendDialog({ accounts, assets, env, initial, onClose, onSent, pr
       {step === 'sent' && result && <>
         <h3 style={{ marginBottom: 6 }}>Submitted</h3>
         <p>Your transaction was broadcast. It is <b>pending</b> until the network confirms it; Slint checks its status automatically and lists it in Activity.</p>
-        <div className="mono">{result.hash}</div>
-        <div className="row" style={{ marginTop: 10 }}><CopyButton text={result.hash} label="Copy hash"/><button className="ghost-btn" onClick={() => void window.slint.openExplorer(result.explorerUrl)}><ExternalLink size={15}/>View on explorer</button></div>
+        <div className="field"><span>Transaction ID</span></div><div className="mono">{result.hash}</div>
+        <div className="field" style={{ marginTop: 10 }}><span>Link (paste it to anyone to show the payment)</span></div><div className="mono">{result.explorerUrl}</div>
+        <div className="row" style={{ marginTop: 10 }}><CopyButton text={result.explorerUrl} label="Copy link"/><CopyButton text={result.hash} label="Copy transaction ID"/><button className="ghost-btn" onClick={() => void window.slint.openExplorer(result.explorerUrl)}><ExternalLink size={15}/>Open in explorer</button></div>
       </>}
     </Dialog>
   )

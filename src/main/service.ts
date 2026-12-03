@@ -1,19 +1,36 @@
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { mnemonicValidate, mnemonicToPrivateKey } from '@ton/crypto'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import { base58 } from '@scure/base'
+import * as btc from '@scure/btc-signer'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { VaultStore } from '../core/vaultStore'
 import { VaultError } from '../core/vault'
-import { deriveAccount, isValidMnemonic, newMnemonic, normalizeMnemonic, seedFrom, type ChainFamily, type Network } from '../core/wallet'
+import { deriveAccount, derivePrivateKey, isValidMnemonic, newMnemonic, normalizeMnemonic, seedFrom, tonAddress, tonKeyPair, utxoKey, utxoNetwork, type ChainFamily, type Network, type TonVariant } from '../core/wallet'
+import { NET_BY_KEY } from '../core/networks'
 
 export interface AccountMeta {
   id: string; name: string; family: ChainFamily; network: Network
-  kind: 'hd' | 'watch'; index: number; address: string; path?: string
+  kind: 'hd' | 'watch' | 'imported'; index: number; address: string; path?: string
+  variant?: TonVariant; importId?: string
 }
-interface VaultPayload { schema: 1; vaultId: string; vaultName: string; mnemonic: string; passphrase: string; accounts: AccountMeta[] }
+export interface ImportedSecret { id: string; family: 'ton'; seedHex: string; label: string }
+export interface Profile { name: string; avatar: { kind: 'preset'; id: string } | { kind: 'image'; dataUrl: string } }
+export interface Contact { id: string; name: string; family: ChainFamily; network: Network; address: string; note?: string }
+export interface CustomToken { net: string; address: string; symbol: string; name: string; decimals: number }
+interface VaultPayload {
+  schema: 2; vaultId: string; vaultName: string; mnemonic: string; passphrase: string
+  accounts: AccountMeta[]; imports: ImportedSecret[]; profile: Profile; contacts: Contact[]; customTokens: CustomToken[]; rpc: Record<string, string>
+}
 
 const MIN_PW = 10
+export const ALL_FAMILIES: ChainFamily[] = ['bitcoin', 'litecoin', 'evm', 'solana', 'ton']
+export const FAMILY_NAME: Record<ChainFamily, string> = { bitcoin: 'Bitcoin', litecoin: 'Litecoin', evm: 'Ethereum', solana: 'Solana', ton: 'TON' }
+const acctName = (f: ChainFamily, n: Network, i: number) => `${FAMILY_NAME[f]}${n === 'testnet' ? ' Testnet' : ''} ${i + 1}`
 
-/** Privileged wallet service. Secrets never leave this module except the one-time phrase shown on create/reveal. */
+/** Privileged wallet service. Secrets never leave this module except the one-time phrase / explicitly revealed keys. */
 export class WalletService {
   private store: VaultStore
   private session: { payload: VaultPayload; password: string; seed: Uint8Array } | null = null
@@ -21,95 +38,82 @@ export class WalletService {
   private idleMs = 5 * 60_000
   private timer: NodeJS.Timeout | null = null
   onLock: () => void = () => {}
+  onUnlock: () => void = () => {}
 
   constructor(private dir: string, kdf?: { N: number; r: number; p: number }) { this.store = new VaultStore(dir, kdf) }
 
-  status() {
-    return { hasVault: this.store.exists(), unlocked: !!this.session, vaultName: this.vaultLabel() }
-  }
-  private vaultLabel() {
-    try { return JSON.parse(fs.readFileSync(path.join(this.dir, 'vault.meta.json'), 'utf8')).name as string } catch { return 'Main vault' }
-  }
-
+  status() { return { hasVault: this.store.exists(), unlocked: !!this.session, vaultName: this.vaultLabel() } }
+  private vaultLabel() { try { return JSON.parse(fs.readFileSync(path.join(this.dir, 'vault.meta.json'), 'utf8')).name as string } catch { return 'Main vault' } }
   /** Every privileged call goes through this: checks session state in the privileged process. */
-  private need() {
-    if (!this.session) throw new Error('LOCKED')
-    this.touch()
-    return this.session
-  }
-  private touch() {
-    if (this.timer) clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.lock(), this.idleMs)
-  }
+  private need() { if (!this.session) throw new Error('LOCKED'); this.touch(); return this.session }
+  private touch() { if (this.timer) clearTimeout(this.timer); this.timer = setTimeout(() => this.lock(), this.idleMs) }
   setIdleMinutes(m: number) { if (!(m >= 1 && m <= 1440)) throw new Error('Invalid timeout'); this.idleMs = m * 60_000; if (this.session) this.touch() }
-
   lock() {
-    if (this.timer) clearTimeout(this.timer)
-    this.timer = null
+    if (this.timer) clearTimeout(this.timer); this.timer = null
     if (this.session) { this.session.seed.fill(0); this.session = null; this.onLock() }
   }
 
   // ---- onboarding
-  beginCreate(words: 12 | 24 = 12) {
-    this.pending = { mnemonic: newMnemonic(words), passphrase: '' }
-    return { mnemonic: this.pending.mnemonic }
-  }
-  /** Confirm backup by re-entering words at given positions, then write the vault. */
+  beginCreate(words: 12 | 24 = 12) { this.pending = { mnemonic: newMnemonic(words), passphrase: '' }; return { mnemonic: this.pending.mnemonic } }
   finishCreate(password: string, confirm: Record<number, string>, vaultName = 'Main vault') {
     if (!this.pending) throw new Error('No wallet creation in progress')
     this.checkPw(password)
     const words = this.pending.mnemonic.split(' ')
     for (const [i, w] of Object.entries(confirm)) if (words[+i] !== w.trim().toLowerCase()) throw new Error('Backup confirmation does not match')
     if (Object.keys(confirm).length < 3) throw new Error('Confirm at least three words')
-    const { mnemonic, passphrase } = this.pending
-    this.pending = null
+    const { mnemonic, passphrase } = this.pending; this.pending = null
     return this.initVault(mnemonic, passphrase, password, vaultName)
   }
+  /** First address of every chain. TON shows both wallet versions so you can recognise the address you already use. */
   previewImport(mnemonic: string, passphrase = '') {
     if (!isValidMnemonic(mnemonic)) throw new Error('Invalid recovery phrase (check spelling and word count)')
     const seed = seedFrom(mnemonic, passphrase)
-    const out = (['bitcoin', 'evm', 'solana'] as ChainFamily[]).map(f => deriveAccount(seed, f, 'mainnet', 0))
-    seed.fill(0)
-    return out
+    const out = ALL_FAMILIES.map(f => { const a = deriveAccount(seed, f, 'mainnet', 0, 'v4r2'); return f === 'ton' ? { ...a, alts: (['v4r2', 'v5r1'] as TonVariant[]).map(v => ({ variant: v, address: deriveAccount(seed, 'ton', 'mainnet', 0, v).address })) } : a })
+    seed.fill(0); return out
   }
-  finishImport(mnemonic: string, passphrase: string, password: string, vaultName = 'Main vault') {
+  finishImport(mnemonic: string, passphrase: string, password: string, vaultName = 'Main vault', tonVariant: TonVariant = 'v4r2') {
     this.checkPw(password)
     if (!isValidMnemonic(mnemonic)) throw new Error('Invalid recovery phrase')
-    return this.initVault(normalizeMnemonic(mnemonic), passphrase, password, vaultName)
+    return this.initVault(normalizeMnemonic(mnemonic), passphrase, password, vaultName, tonVariant)
   }
   private checkPw(pw: string) { if (typeof pw !== 'string' || pw.length < MIN_PW) throw new Error(`Password must be at least ${MIN_PW} characters`) }
 
-  private initVault(mnemonic: string, passphrase: string, password: string, name: string) {
-    // Never overwrite an existing vault: move it aside so it can still be recovered.
-    if (this.store.exists()) {
+  private initVault(mnemonic: string, passphrase: string, password: string, name: string, tonVariant: TonVariant = 'v4r2') {
+    if (this.store.exists()) { // never overwrite: move the old vault aside
       const stamp = Date.now()
-      for (const f of ['vault.json', 'vault.json.bak', 'vault.meta.json']) {
-        const p = path.join(this.dir, f)
-        if (fs.existsSync(p)) fs.renameSync(p, `${p}.replaced-${stamp}`)
-      }
+      for (const f of ['vault.json', 'vault.json.bak', 'vault.meta.json']) { const p = path.join(this.dir, f); if (fs.existsSync(p)) fs.renameSync(p, `${p}.replaced-${stamp}`) }
     }
     const seed = seedFrom(mnemonic, passphrase)
-    const accounts: AccountMeta[] = (['bitcoin', 'evm', 'solana'] as ChainFamily[]).flatMap(f =>
-      (['mainnet', 'testnet'] as Network[]).map(n => this.mkAccount(seed, f, n, 0, `${label(f)} ${n === 'mainnet' ? '' : 'Testnet '}1`.replace('  ', ' ')))
-    )
-    const payload: VaultPayload = { schema: 1, vaultId: randomUUID(), vaultName: name, mnemonic, passphrase, accounts }
+    const accounts = ALL_FAMILIES.flatMap(f => (['mainnet', 'testnet'] as Network[]).map(n => this.mkAccount(seed, f, n, 0, acctName(f, n, 0), tonVariant)))
+    const payload: VaultPayload = this.normalize({ schema: 2, vaultId: randomUUID(), vaultName: name, mnemonic, passphrase, accounts } as VaultPayload, seed)
     this.store.write(payload, password)
     fs.writeFileSync(path.join(this.dir, 'vault.meta.json'), JSON.stringify({ name }), { mode: 0o600 })
-    this.session = { payload, password, seed }
-    this.touch()
+    this.session = { payload, password, seed }; this.touch(); this.onUnlock()
     return this.accounts()
   }
-  private mkAccount(seed: Uint8Array, family: ChainFamily, network: Network, index: number, name: string): AccountMeta {
-    const d = deriveAccount(seed, family, network, index)
-    return { id: randomUUID(), name, family, network, kind: 'hd', index, address: d.address, path: d.path }
+  private mkAccount(seed: Uint8Array, family: ChainFamily, network: Network, index: number, name: string, variant: TonVariant = 'v4r2'): AccountMeta {
+    const d = deriveAccount(seed, family, network, index, variant)
+    return { id: randomUUID(), name, family, network, kind: 'hd', index, address: d.address, path: d.path, ...(family === 'ton' ? { variant } : {}) }
+  }
+  /** Brings vaults created by older versions up to date (new chains, new fields) without touching existing accounts. */
+  private normalize(p: VaultPayload, seed: Uint8Array): VaultPayload {
+    p.schema = 2; p.imports ??= []; p.contacts ??= []; p.customTokens ??= []; p.rpc ??= {}
+    p.profile ??= { name: '', avatar: { kind: 'preset', id: 'cat' } }
+    for (const f of ALL_FAMILIES) for (const n of ['mainnet', 'testnet'] as Network[])
+      if (!p.accounts.some(a => a.family === f && a.network === n && a.kind === 'hd')) p.accounts.push(this.mkAccount(seed, f, n, 0, acctName(f, n, 0)))
+    return p
   }
 
   // ---- session
   unlock(password: string) {
     try {
-      const payload = this.store.unlock<VaultPayload>(password)
-      this.session = { payload, password, seed: seedFrom(payload.mnemonic, payload.passphrase) }
-      this.touch()
+      const raw = this.store.unlock<VaultPayload>(password)
+      const seed = seedFrom(raw.mnemonic, raw.passphrase)
+      const before = JSON.stringify(raw)
+      const payload = this.normalize(raw, seed)
+      this.session = { payload, password, seed }; this.touch()
+      if (JSON.stringify(payload) !== before) this.store.write(payload, password)
+      this.onUnlock()
       return this.accounts()
     } catch (e) {
       if (e instanceof VaultError) throw new Error(e.code === 'MALFORMED' ? e.message : 'Wrong password')
@@ -119,16 +123,13 @@ export class WalletService {
   accounts(): AccountMeta[] { return this.need().payload.accounts.map(a => ({ ...a })) }
   private save() { const s = this.need(); this.store.write(s.payload, s.password) }
 
-  addAccount(family: ChainFamily, network: Network, name?: string) {
+  addAccount(family: ChainFamily, network: Network, name?: string, variant: TonVariant = 'v4r2') {
     const s = this.need()
     const idx = s.payload.accounts.filter(a => a.kind === 'hd' && a.family === family && a.network === network).length
-    s.payload.accounts.push(this.mkAccount(s.seed, family, network, idx, name?.slice(0, 40) || `${label(family)} ${network === 'mainnet' ? '' : 'Testnet '}${idx + 1}`.replace('  ', ' ')))
+    s.payload.accounts.push(this.mkAccount(s.seed, family, network, idx, name?.slice(0, 40) || acctName(family, network, idx), variant))
     this.save(); return this.accounts()
   }
-  rename(id: string, name: string) {
-    const a = this.need().payload.accounts.find(x => x.id === id); if (!a) throw new Error('Unknown account')
-    a.name = String(name).slice(0, 40); this.save(); return this.accounts()
-  }
+  rename(id: string, name: string) { const a = this.need().payload.accounts.find(x => x.id === id); if (!a) throw new Error('Unknown account'); a.name = String(name).slice(0, 40); this.save(); return this.accounts() }
   reorder(ids: string[]) {
     const s = this.need(); const m = new Map(s.payload.accounts.map(a => [a.id, a]))
     if (ids.length !== m.size || ids.some(i => !m.has(i))) throw new Error('Invalid order')
@@ -139,22 +140,103 @@ export class WalletService {
     s.payload.accounts.push({ id: randomUUID(), name: name.slice(0, 40) || 'Watch-only', family, network, kind: 'watch', index: -1, address })
     this.save(); return this.accounts()
   }
-  /** Fresh authentication required: password re-verified against the vault file. */
-  reveal(password: string) {
-    const s = this.need()
-    const p = this.store.unlock<VaultPayload>(password) // throws on wrong password
-    void s
-    return { mnemonic: p.mnemonic, passphraseUsed: p.passphrase.length > 0 }
+  removeAccount(id: string) {
+    const s = this.need(); const a = s.payload.accounts.find(x => x.id === id)
+    if (!a) throw new Error('Unknown account'); if (a.kind === 'hd' && a.index === 0) throw new Error('The first account of each chain comes from your recovery phrase and cannot be removed')
+    s.payload.accounts = s.payload.accounts.filter(x => x.id !== id)
+    if (a.importId) s.payload.imports = s.payload.imports.filter(i => i.id !== a.importId)
+    this.save(); return this.accounts()
   }
-  changePassword(oldPw: string, newPw: string) {
-    this.checkPw(newPw)
-    const s = this.need()
-    this.store.unlock(oldPw)
-    this.store.write(s.payload, newPw)
-    s.password = newPw
+
+  // ---- TON recovery phrase import (24-word TON-native phrase, as used by Tonkeeper / Telegram Wallet exports)
+  async previewTonPhrase(words: string) {
+    const w = words.trim().toLowerCase().split(/\s+/)
+    if (w.length !== 24 || !(await mnemonicValidate(w))) throw new Error('That is not a valid 24-word TON recovery phrase')
+    const kp = await mnemonicToPrivateKey(w)
+    return (['v4r2', 'v5r1'] as TonVariant[]).map(v => ({ variant: v, address: tonAddress(kp.publicKey, 'mainnet', v) }))
   }
-  /** Used by tests / signing layer. Not exposed over IPC. */
+  async importTonPhrase(words: string, variant: TonVariant, name: string) {
+    const s = this.need(); const w = words.trim().toLowerCase().split(/\s+/)
+    if (w.length !== 24 || !(await mnemonicValidate(w))) throw new Error('That is not a valid 24-word TON recovery phrase')
+    const kp = await mnemonicToPrivateKey(w); const seedHex = bytesToHex(kp.secretKey.slice(0, 32))
+    const imp: ImportedSecret = { id: randomUUID(), family: 'ton', seedHex, label: name || 'Imported TON' }
+    s.payload.imports.push(imp)
+    for (const n of ['mainnet', 'testnet'] as Network[]) s.payload.accounts.push({ id: randomUUID(), name: `${name || 'Imported TON'}${n === 'testnet' ? ' (test)' : ''}`, family: 'ton', network: n, kind: 'imported', index: -1, address: tonAddress(kp.publicKey, n, variant), variant, importId: imp.id })
+    this.save(); return this.accounts()
+  }
+
+  // ---- keys (privileged only)
+  /** 32-byte signing seed for an account (HD or imported). Callers must zero it. Never exposed over IPC. */
+  _privateKey(accountId: string): Uint8Array {
+    const s = this.need(); const a = s.payload.accounts.find(x => x.id === accountId); if (!a) throw new Error('Unknown account')
+    if (a.kind === 'watch') throw new Error('Watch-only accounts cannot sign')
+    if (a.kind === 'imported') { const i = s.payload.imports.find(x => x.id === a.importId); if (!i) throw new Error('Missing imported key'); return hexToBytes(i.seedHex) }
+    return derivePrivateKey(s.seed, a.family, a.network, a.index)
+  }
   _seed() { return this.need().seed }
   _account(id: string) { const a = this.need().payload.accounts.find(x => x.id === id); if (!a) throw new Error('Unknown account'); return a }
+
+  /** Fresh authentication required. Returns the key in the format other wallets expect. */
+  revealKey(password: string, accountId: string) {
+    this.need(); this.store.unlock<VaultPayload>(password)
+    const a = this._account(accountId); const k = this._privateKey(accountId)
+    try {
+      let format: string, value: string
+      if (a.family === 'evm') { format = 'Private key (hex)'; value = '0x' + bytesToHex(k) }
+      else if (a.family === 'bitcoin' || a.family === 'litecoin') { format = 'WIF (compressed, for importing into other wallets)'; value = btc.WIF(utxoNetwork(utxoKey(a.family, a.network))).encode(k) }
+      else if (a.family === 'solana') { format = 'Secret key (base58, 64 bytes, Phantom-compatible)'; value = base58.encode(new Uint8Array([...k, ...ed25519.getPublicKey(k)])) }
+      else { format = 'Private key seed (hex, 32 bytes)'; value = bytesToHex(k) }
+      return { account: a.name, address: a.address, format, value }
+    } finally { k.fill(0) }
+  }
+  reveal(password: string) {
+    const s = this.need(); const p = this.store.unlock<VaultPayload>(password); void s
+    return { mnemonic: p.mnemonic, passphraseUsed: p.passphrase.length > 0 }
+  }
+  changePassword(oldPw: string, newPw: string) { this.checkPw(newPw); const s = this.need(); this.store.unlock(oldPw); this.store.write(s.payload, newPw); s.password = newPw }
+
+  // ---- profile / contacts / custom tokens / rpc (all stored inside the encrypted vault)
+  profile() { return JSON.parse(JSON.stringify(this.need().payload.profile)) as Profile }
+  setProfile(p: Profile) {
+    const s = this.need()
+    const name = String(p.name ?? '').trim().slice(0, 40)
+    let avatar = p.avatar
+    if (avatar.kind === 'image') { if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar.dataUrl) || avatar.dataUrl.length > 400_000) throw new Error('Avatar image is invalid or too large') }
+    else avatar = { kind: 'preset', id: String(avatar.id).slice(0, 20) }
+    s.payload.profile = { name, avatar }; this.save(); return this.profile()
+  }
+  contacts() { return this.need().payload.contacts.map(c => ({ ...c })) }
+  saveContact(c: Omit<Contact, 'id'> & { id?: string }) {
+    const s = this.need(); const name = c.name.trim().slice(0, 40); if (!name) throw new Error('A contact needs a name')
+    const rec: Contact = { id: c.id ?? randomUUID(), name, family: c.family, network: c.network, address: c.address.trim(), note: c.note?.slice(0, 120) }
+    const i = s.payload.contacts.findIndex(x => x.id === rec.id); if (i >= 0) s.payload.contacts[i] = rec; else s.payload.contacts.push(rec)
+    this.save(); return this.contacts()
+  }
+  deleteContact(id: string) { const s = this.need(); s.payload.contacts = s.payload.contacts.filter(c => c.id !== id); this.save(); return this.contacts() }
+  customTokens() { return this.need().payload.customTokens.map(t => ({ ...t })) }
+  addCustomToken(t: CustomToken) {
+    const s = this.need(); if (!NET_BY_KEY[t.net]) throw new Error('Unknown network')
+    s.payload.customTokens = s.payload.customTokens.filter(x => !(x.net === t.net && x.address.toLowerCase() === t.address.toLowerCase())); s.payload.customTokens.push({ ...t, symbol: t.symbol.slice(0, 20), name: t.name.slice(0, 48) })
+    this.save(); return this.customTokens()
+  }
+  removeCustomToken(net: string, address: string) { const s = this.need(); s.payload.customTokens = s.payload.customTokens.filter(x => !(x.net === net && x.address.toLowerCase() === address.toLowerCase())); this.save(); return this.customTokens() }
+  rpcOverrides() { return { ...this.need().payload.rpc } }
+  setRpc(net: string, url: string | null) { const s = this.need(); if (!NET_BY_KEY[net]) throw new Error('Unknown network'); if (url) s.payload.rpc[net] = url; else delete s.payload.rpc[net]; this.save(); return this.rpcOverrides() }
+  /** Everything that is a label, not a secret: used by encrypted backup export. */
+  backupPayload() { const p = this.need().payload; return { accounts: p.accounts.filter(a => a.kind !== 'imported').map(({ id: _i, importId: _m, ...a }) => a), profile: p.profile, contacts: p.contacts, customTokens: p.customTokens, rpc: p.rpc } }
+  restoreBackup(b: ReturnType<WalletService['backupPayload']>) {
+    const s = this.need(); const p = s.payload
+    for (const a of b.accounts) { // match by (family, network, kind, index/address); apply names and add missing watch-only / extra HD accounts
+      const hit = p.accounts.find(x => x.family === a.family && x.network === a.network && x.kind === a.kind && (a.kind === 'hd' ? x.index === a.index : x.address === a.address))
+      if (hit) hit.name = a.name
+      else if (a.kind === 'hd') { const d = deriveAccount(s.seed, a.family, a.network, a.index, a.variant ?? 'v4r2'); if (d.address === a.address) p.accounts.push({ ...a, id: randomUUID() }) }
+      else if (a.kind === 'watch') p.accounts.push({ ...a, id: randomUUID() })
+    }
+    if (b.profile) p.profile = b.profile
+    for (const c of b.contacts ?? []) if (!p.contacts.some(x => x.network === c.network && x.address === c.address)) p.contacts.push({ ...c, id: randomUUID() })
+    for (const t of b.customTokens ?? []) if (!p.customTokens.some(x => x.net === t.net && x.address.toLowerCase() === t.address.toLowerCase())) p.customTokens.push(t)
+    p.rpc = { ...p.rpc, ...(b.rpc ?? {}) }
+    this.save(); return this.accounts()
+  }
+  vaultId() { return this.need().payload.vaultId }
 }
-const label = (f: ChainFamily) => (f === 'bitcoin' ? 'Bitcoin' : f === 'evm' ? 'Ethereum' : 'Solana')

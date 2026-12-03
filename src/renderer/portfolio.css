@@ -57,7 +57,7 @@
 .seg{display:flex;align-items:center;height:30px;padding:2px;border-radius:12px;border:1px solid var(--card-edge);background:rgba(255,255,255,.03)}
 .seg button{all:unset;box-sizing:border-box;cursor:pointer;height:24px;padding:0 12px;min-width:41px;text-align:center;line-height:24px;border-radius:10px;font-size:calc(12.5px*var(--font-scale));color:var(--ink2);font-weight:var(--w-semi);transition:background .25s,color .25s}
 .seg button.on{background:var(--seg-on);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(255,235,255,.12)}
-.date .menu-trigger{display:flex;align-items:center;gap:9px;height:31px;padding:0 10px 0 14px;border-radius:12px;border:1px solid var(--card-edge);background:rgba(255,255,255,.03);font-size:calc(11.6px*var(--font-scale));color:var(--ink);white-space:nowrap;width:206px;justify-content:space-between}
+.date .menu-trigger{display:flex;align-items:center;gap:9px;height:31px;padding:0 10px 0 14px;border-radius:12px;border:1px solid var(--card-edge);background:rgba(255,255,255,.03);font-size:calc(11.6px*var(--font-scale));color:var(--ink);white-space:nowrap;min-width:206px;flex:none;justify-content:space-between}
 .date .menu-trigger span{flex:1;text-align:left}
 .date-pop{display:grid;gap:8px;padding:10px;min-width:230px}.date-pop label{display:grid;gap:4px;font-size:12.5px;color:var(--ink2)}
 .date-pop input{background:rgba(255,255,255,.06);border:1px solid var(--card-edge);border-radius:10px;padding:7px 9px;color:var(--ink);color-scheme:inherit}

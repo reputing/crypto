@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { AssetView } from '../shared/types'
+import type { AssetView, Env } from '../shared/types'
 import { PrefsProvider, usePrefs } from './prefs'
 import { Background } from './components/Background'
 import { TitleBar } from './components/TitleBar'
 import { Sidebar } from './Sidebar'
 import { PortfolioScreen, rangeDays } from './Portfolio'
-import { AccountsPage, ActivityPage, AssetDetail, AssetsPage, CustomizePage, SecurityPage } from './pages'
+import { AccountsPage, ActivityPage, CustomizePage, SecurityPage } from './pages'
+import { AssetDetail, AssetsPage } from './assetpages'
+import { groupAssets, unverifiedAsGroup, type AssetGroup } from './assets'
 import { ReceiveDialog, SendDialog } from './dialogs'
 import { ConnectionsPage, DappApproval, usePending } from './dappui'
 import { Create, Import, Unlock, Welcome } from './auth'
@@ -58,41 +60,59 @@ function Root({ info }: { info: Info }) {
   )
 }
 
+interface Toast { id: number; title: string; body: string; assetId?: string }
 function Wallet({ preview, clean, accts, setAccts, onLock }: { preview: boolean; clean: boolean; accts: Acct[]; setAccts: (a: Acct[]) => void; onLock: () => void }) {
   const { p } = usePrefs()
   const [page, setPage] = useState('portfolio')
-  const [assetId, setAssetId] = useState<string | null>(null)
-  const [dlg, setDlg] = useState<null | { kind: 'send' | 'receive'; asset: AssetView | null }>(null)
+  const [groupKey, setGroupKey] = useState<string | null>(null)
+  const [dlg, setDlg] = useState<null | { kind: 'send' | 'receive' | 'move'; asset: AssetView | null; members?: AssetView[] }>(null)
   const [custom, setCustom] = useState<{ from: number; to: number } | null>(null)
+  const [networks, setNetworks] = useState<{ key: string; family: string; env: Env; label: string; symbol: string; chainId: number | null }[]>([])
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const [riskOn, setRiskOnState] = useState(false)
+  useEffect(() => { if (!preview) void window.slint.settingsGet().then(s => setRiskOnState(s.riskScan)).catch(() => {}) }, [preview])
+  const setRiskOn = (v: boolean) => { setRiskOnState(v); void window.slint.settingsSet({ riskScan: v }).catch(() => setRiskOnState(!v)) }
   const d = useWalletData(p.env, p.currency, preview, true)
   const h = useHistory(p.env, p.currency, preview, page === 'portfolio', rangeDays(p.range), custom, 0)
   const dp = usePending(!preview)
+  useEffect(() => { if (!preview) void window.slint.networks().then(setNetworks).catch(() => {}) }, [preview])
+  // incoming funds: toast in the app + refresh now (the OS notification is raised by the privileged process)
+  useEffect(() => {
+    if (preview) return
+    return window.slint.onIncoming(e => {
+      const id = Date.now() + Math.random(); setToasts(t => [...t.slice(-3), { id, title: e.title, body: e.body, assetId: e.assetId }]); setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 9000)
+      void d.refresh(true)
+    })
+  }, [preview, d.refresh])
   const pending = (d.act.data?.items ?? []).filter(i => i.status === 'pending' || i.status === 'unknown').length
   const assets = d.pf.data?.assets ?? []
-  const open = useMemo(() => assets.find(a => a.id === assetId) ?? null, [assets, assetId])
-  const go = (pg: string) => { setPage(pg); setAssetId(null) }
-  // hidden assets disappear from the portfolio list only (totals stay honest)
-  const pfView = useMemo(() => (d.pf.data ? { ...d.pf, data: { ...d.pf.data, assets: d.pf.data.assets.filter(a => !p.hiddenAssets.includes(a.id)) } } : d.pf), [d.pf, p.hiddenAssets])
+  const grouped = useMemo(() => groupAssets(assets, p.env), [assets, p.env])
+  const openGroup: AssetGroup | null = useMemo(() => (groupKey ? grouped.groups.find(g => g.key === groupKey) ?? (grouped.unverified.find(a => a.id === groupKey) ? unverifiedAsGroup(grouped.unverified.find(a => a.id === groupKey)!) : null) : null), [grouped, groupKey])
+  const go = (pg: string) => { setPage(pg); setGroupKey(null) }
   void clean
+  const detail = openGroup && (
+    <AssetDetail riskOn={riskOn} group={openGroup} accounts={accts} activity={d.act.data?.items ?? []} env={p.env} preview={preview} utc={preview} onBack={() => setGroupKey(null)}
+      onSend={m => setDlg({ kind: 'send', asset: m })} onReceive={m => setDlg({ kind: 'receive', asset: m, members: openGroup.members })} onMove={m => setDlg({ kind: 'move', asset: m })} onRefreshNet={net => void d.refresh(true, net)}/>)
   let main: React.ReactNode
-  if (page === 'portfolio' && assetId && open) main = <AssetDetail asset={open} accounts={accts} activity={d.act.data?.items ?? []} env={p.env} preview={preview} utc={preview} onBack={() => setAssetId(null)} onSend={() => setDlg({ kind: 'send', asset: open })} onReceive={() => setDlg({ kind: 'receive', asset: open })}/>
-  else if (page === 'portfolio') main = <PortfolioScreen pf={pfView} act={d.act} history={h} custom={custom} setCustom={setCustom} preview={preview}
+  if ((page === 'portfolio' || page === 'assets') && detail) main = detail
+  else if (page === 'portfolio') main = <PortfolioScreen pf={d.pf} act={d.act} history={h} custom={custom} setCustom={setCustom} preview={preview} online={d.online}
     onSend={() => setDlg({ kind: 'send', asset: null })} onReceive={() => setDlg({ kind: 'receive', asset: null })} onRefresh={() => void d.refresh(true)}
-    onOpenAsset={a => setAssetId(a.id)} onOpenActivity={() => go('activity')}/>
-  else if (page === 'assets' && assetId && open) main = <AssetDetail asset={open} accounts={accts} activity={d.act.data?.items ?? []} env={p.env} preview={preview} utc={preview} onBack={() => setAssetId(null)} onSend={() => setDlg({ kind: 'send', asset: open })} onReceive={() => setDlg({ kind: 'receive', asset: open })}/>
-  else if (page === 'assets') main = <AssetsPage pf={d.pf} onOpen={a => setAssetId(a.id)} onRefresh={() => void d.refresh(true)} preview={preview}/>
+    onOpenAsset={g => setGroupKey(g.key)} onOpenActivity={() => go('activity')} onOpenUnverified={() => go('assets')}/>
+  else if (page === 'assets') main = <AssetsPage pf={d.pf} onOpen={g => setGroupKey(g.key)} onRefresh={() => void d.refresh(true)} preview={preview} networks={networks} onAdded={() => void d.refresh(true)} riskOn={riskOn} setRiskOn={setRiskOn}/>
   else if (page === 'activity') main = <ActivityPage act={d.act} onRefresh={() => void d.refresh(true)} preview={preview} utc={preview}/>
   else if (page === 'accounts') main = <AccountsPage accts={accts} setAccts={setAccts} env={p.env} preview={preview}/>
   else if (page === 'connections') main = <ConnectionsPage preview={preview}/>
   else if (page === 'customize') main = <CustomizePage/>
-  else main = <SecurityPage preview={preview} onLock={onLock}/>
+  else main = <SecurityPage preview={preview} onLock={onLock} riskOn={riskOn} setRiskOn={setRiskOn}/>
   return (
     <>
       <Sidebar page={page} setPage={go} pending={pending} onLock={onLock} locked={false} preview={preview}/>
-      <div className="app-main" key={page + (assetId ?? '')}>{main}</div>
+      <div className="app-main" key={page + (groupKey ?? '')}>{main}</div>
+      <div className="toasts" aria-live="polite">{toasts.map(t => (
+        <div className="toast" role="status" key={t.id}><b>{t.title}</b><span>{t.body}</span><button className="linkish" onClick={() => { const g = grouped.groups.find(x => x.members.some(m => m.id === t.assetId)); if (g) { setPage('portfolio'); setGroupKey(g.key) } setToasts(x => x.filter(y => y.id !== t.id)) }}>View</button></div>))}</div>
       {dp.list[0] && <DappApproval key={dp.list[0].id} p={dp.list[0]} onDone={dp.refresh}/>}
-      {dlg?.kind === 'receive' && <ReceiveDialog accounts={accts} env={p.env} asset={dlg.asset} preview={preview} onClose={() => setDlg(null)}/>}
-      {dlg?.kind === 'send' && <SendDialog accounts={accts} assets={assets} env={p.env} initial={dlg.asset} preview={preview} onClose={() => setDlg(null)} onSent={() => void d.refresh(true)}/>}
+      {dlg?.kind === 'receive' && <ReceiveDialog accounts={accts} env={p.env} asset={dlg.asset} members={dlg.members} preview={preview} onClose={() => setDlg(null)}/>}
+      {(dlg?.kind === 'send' || dlg?.kind === 'move') && <SendDialog accounts={accts} assets={assets} env={p.env} initial={dlg.asset} mode={dlg.kind === 'move' ? 'move' : 'send'} preview={preview} onClose={() => setDlg(null)} onSent={() => void d.refresh(true)}/>}
     </>
   )
 }

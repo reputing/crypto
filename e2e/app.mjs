@@ -62,7 +62,7 @@ console.log('preview fixture')
     assert.equal(await w.evaluate(() => document.activeElement?.textContent?.trim()), 'Send')
   })
   await step('asset row opens its detail; View all activity opens the activity page', async () => {
-    await w.getByRole('listitem', { name: /Bitcoin/ }).click(); await w.getByRole('heading', { name: 'Bitcoin' }).waitFor(); await w.getByRole('button', { name: '← Back' }).click()
+    await w.getByRole('listitem', { name: /Bitcoin/ }).click(); await w.getByRole('heading', { name: 'Bitcoin', exact: true }).waitFor(); await w.getByRole('button', { name: '← Back' }).click()
     await w.getByRole('button', { name: 'View all activity' }).click(); await w.getByRole('heading', { name: 'Activity' }).first().waitFor()
   })
   await step('sidebar: Ctrl+B pins it and it can be navigated by keyboard', async () => {
@@ -96,7 +96,7 @@ const homeA = tmp('slint-a-'); let phraseA = '', evmA = ''
     const r = await w.evaluate(() => ({ req: typeof require, proc: typeof process, ipc: typeof window.ipcRenderer, keys: Object.keys(window.slint) }))
     assert.equal(r.req, 'undefined'); assert.equal(r.proc, 'undefined'); assert.equal(r.ipc, 'undefined')
     assert.ok(!r.keys.some(k => /^(invoke|send|sendSync|on|emit|exec|eval|run|sign|signRaw|signBytes|signMessage|readFile|writeFile|open|shell)$/i.test(k)), r.keys.join())
-    assert.ok(r.keys.every(k => ['appInfo','status','beginCreate','finishCreate','previewImport','finishImport','unlock','lock','accounts','addAccount','rename','reorder','addWatch','reveal','changePassword','setIdleMinutes','portfolio','history','marketHistory','activity','reconcile','prepareSend','confirmSend','cancelSend','dappStatus','dappCreatePairing','dappResetPairing','dappSessions','dappDisconnect','dappPending','dappApprove','dappReject','showExtensionFolder','winMinimize','winToggleMaximize','winClose','openExplorer','onLocked','onMaximized','onDapp'].includes(k)), 'unexpected bridge member')
+    assert.ok(r.keys.every(k => ['appInfo', 'status', 'beginCreate', 'finishCreate', 'previewImport', 'finishImport', 'unlock', 'lock', 'accounts', 'addAccount', 'rename', 'reorder', 'addWatch', 'reveal', 'changePassword', 'setIdleMinutes', 'portfolio', 'history', 'marketHistory', 'activity', 'reconcile', 'prepareSend', 'confirmSend', 'cancelSend', 'dappStatus', 'dappCreatePairing', 'dappResetPairing', 'dappSessions', 'dappDisconnect', 'dappPending', 'dappApprove', 'dappReject', 'showExtensionFolder', 'winMinimize', 'winToggleMaximize', 'winClose', 'openExplorer', 'onLocked', 'onMaximized', 'onDapp', 'portfolioCached', 'netHealth', 'networks', 'settingsGet', 'settingsSet', 'riskRate', 'removeAccount', 'revealKey', 'exportAddresses', 'exportTransactions', 'profileGet', 'profileSet', 'pickAvatar', 'pickBackground', 'saveBackground', 'getBackground', 'clearBackground', 'contacts', 'contactSave', 'contactDelete', 'customTokens', 'customTokenAdd', 'customTokenRemove', 'rpcGet', 'rpcSet', 'backupExport', 'backupImport', 'tonPreview', 'tonImport', 'onIncoming'].includes(k)), 'unexpected bridge member')
     assert.match(await rejects(w, "window.slint.reveal('wrong password')"), /Wrong password/)
   })
   await step('read evm address then lock via sidebar', async () => {

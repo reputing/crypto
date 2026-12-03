@@ -5,10 +5,9 @@ import { decodeFunctionData, getAddress, hexToBigInt, hexToBytes, isAddress, isH
 import { privateKeyToAccount } from 'viem/accounts'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { Env } from '../shared/types'
-import { EVM_TOKENS } from '../core/tokens'
-import { derivePrivateKey } from '../core/wallet'
+import { findToken } from '../core/tokens'
+import { NET_BY_KEY, txUrl } from '../core/networks'
 import { EVM_CHAINS, receiptStatus, signEvm, type EvmClient, type UnsignedEvm } from '../core/chains/evm'
-import { EXPLORER } from '../core/providers/chains'
 import type { WalletService, AccountMeta } from './service'
 import type { ActivityService } from './activity'
 
@@ -49,11 +48,11 @@ export function normalizeOrigin(o: unknown): { origin: string; insecure: boolean
   throw new RpcError(E.invalid, `Origin ${u.protocol} is not supported`)
 }
 
-export function decodeTx(data: string, to: string): TxDecoded {
+export function decodeTx(data: string, to: string, net = 'ethereum'): TxDecoded {
   if (!data || data === '0x') return { kind: 'native', text: 'Send native currency' }
   try {
     const d = decodeFunctionData({ abi: ERC20, data: data as Hex })
-    const tok = EVM_TOKENS.find(t => t.address.toLowerCase() === to.toLowerCase())
+    const tok = findToken(net, to)
     const sym = tok?.symbol, dec = tok?.decimals
     const amt = (v: bigint) => (dec !== undefined ? `${(Number(v) / 10 ** dec).toLocaleString('en-US', { maximumFractionDigits: 6 })} ${sym}` : `${v.toString()} base units of the token at ${to}`)
     if (d.functionName === 'approve') {
@@ -74,7 +73,7 @@ export class DappService {
   onEvent: (e: { origin?: string; name: string; data?: unknown }) => void = () => {}
   onNeedAttention: () => void = () => {}
 
-  constructor(private dir: string, private svc: WalletService, private activity: ActivityService, private clientFor: (env: Env) => EvmClient,
+  constructor(private dir: string, private svc: WalletService, private activity: ActivityService, private clientFor: (net: string) => EvmClient,
     private rpc: (env: Env, method: string, params: unknown[]) => Promise<unknown>, private now = () => Date.now()) { this.load() }
 
   // ---- persistence (non-secret)
@@ -210,7 +209,7 @@ export class DappService {
     }
   }
 
-  private key(acct: AccountMeta) { return derivePrivateKey(this.svc._seed(), 'evm', acct.network, acct.index) }
+  private key(acct: AccountMeta) { return this.svc._privateKey(acct.id) }
   private mustStillBe(origin: string, accountId: string) {
     this.svc._account(accountId) // LOCKED if locked
     const s = this.session(origin); if (!s || s.accountId !== accountId) throw new RpcError(E.disconnected, 'The site was disconnected before you approved')
@@ -224,7 +223,7 @@ export class DappService {
     const to = getAddress(tx.to); const data = (tx.data ?? tx.input ?? '0x') as Hex
     if (!isHex(data)) throw new RpcError(E.invalid, 'Invalid data')
     let value = 0n; try { value = tx.value ? hexToBigInt(tx.value as Hex) : 0n } catch { throw new RpcError(E.invalid, 'Invalid value') }
-    const client = this.clientFor(base.env)
+    const client = this.clientFor(base.env === 'mainnet' ? 'ethereum' : 'sepolia')
     const [balance, nonce, fees] = await Promise.all([client.getBalance({ address: acct.address as Hex }), client.getTransactionCount({ address: acct.address as Hex, blockTag: 'pending' }), client.estimateFeesPerGas()]).catch(() => { throw new RpcError(E.resource, 'Network unavailable: could not read nonce and fees') })
     const maxFeePerGas = fees.maxFeePerGas ?? (fees as any).gasPrice; const maxPriorityFeePerGas = fees.maxPriorityFeePerGas ?? 0n
     if (!maxFeePerGas) throw new RpcError(E.resource, 'Fee estimate unavailable')
@@ -236,7 +235,7 @@ export class DappService {
     if (value + maxFee > balance) throw new RpcError(E.resource, 'Insufficient funds for the amount plus network fee')
     const frozen: Readonly<UnsignedEvm> = Object.freeze({ chainId: base.chainId, from: acct.address, to, value, data, nonce, gas, maxFeePerGas, maxPriorityFeePerGas })
     const digest = JSON.stringify(frozen, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
-    const decoded = decodeTx(data, to)
+    const decoded = decodeTx(data, to, base.env === 'mainnet' ? 'ethereum' : 'sepolia')
     const view = { ...base, kind: 'tx' as const, account: { id: acct.id, name: acct.name, address: acct.address }, tx: { to, valueBase: value.toString(), data, selector: data.length >= 10 ? data.slice(0, 10) : null, decoded, fee: { maxFeeBase: maxFee.toString(), gas: gas.toString(), gweiMax: (Number(maxFeePerGas) / 1e9).toFixed(2) }, nonce, remainingBase: (balance - value - maxFee).toString(), simulation } }
     return this.enqueue(view, async () => {
       if (simulation.status === 'reverted') throw new RpcError(E.resource, `The network predicts this transaction would fail: ${simulation.reason}`)
@@ -247,13 +246,13 @@ export class DappService {
       if (bal < value + maxFee) throw new RpcError(E.resource, 'Balance no longer covers amount and fee')
       const key = this.key(acct); let signed: { raw: Hex; hash: Hex }
       try { signed = await signEvm(key, frozen as UnsignedEvm) } finally { key.fill(0) }
-      this.activity.addLocal({ hash: signed.hash, accountId: acct.id, chain: 'evm', env: base.env, to, symbol: 'ETH', amountBase: value.toString(), decimals: 18, dp: 8, createdAt: this.now(), status: 'pending', nonce: frozen.nonce })
+      this.activity.addLocal({ hash: signed.hash, accountId: acct.id, network: base.env === 'mainnet' ? 'ethereum' : 'sepolia', chain: 'evm', env: base.env, to, symbol: 'ETH', amountBase: value.toString(), decimals: 18, dp: 8, createdAt: this.now(), status: 'pending', nonce: frozen.nonce })
       try { await client.sendRawTransaction({ serializedTransaction: signed.raw }) }
       catch (e) {
         let s = 'notfound'; try { s = await receiptStatus(client, signed.hash) } catch { /* provider down */ }
         if (s === 'notfound') { this.activity.setStatus(signed.hash, 'unknown'); throw new RpcError(E.resource, `Broadcast result is unknown (${(e as Error).message.split('\n')[0]}). Hash ${signed.hash}; Slint will keep checking it.`) }
       }
-      void EXPLORER; void keccak256; void toHex
+      void NET_BY_KEY; void txUrl; void keccak256; void toHex
       return signed.hash
     })
   }

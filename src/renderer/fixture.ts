@@ -4,21 +4,21 @@ import { SERIES_30D } from './fixtureSeries'
 /** Deterministic PREVIEW data reproducing the design reference. Never mixed with real wallet state. */
 const END = Date.UTC(2026, 0, 31, 0, 0, 0)
 const DAY = 86_400_000
-const base = { priceTicker: null, change24hPct: null, native: true, listed: true, accountIds: [] as string[] }
+const base = { priceTicker: null, change24hPct: null, native: true, listed: true, accountIds: [] as string[], source: 'native' as const }
 
 function previewAssets(): AssetView[] {
   return [
-    { ...base, id: 'bitcoin:mainnet:native', chain: 'bitcoin', chainLabel: 'Bitcoin', symbol: 'BTC', name: 'Bitcoin', decimals: 8, dp: 8, balanceBase: '10850000', price: 66728.1, fiat: 7240, allocation: 57.1, color: '#f7931a' },
-    { ...base, id: 'evm:mainnet:native', chain: 'evm', chainLabel: 'Ethereum', symbol: 'ETH', name: 'Ethereum', decimals: 18, dp: 8, balanceBase: '1256400000000000000', price: 3357.5, fiat: 4218.32, allocation: 33.3, color: '#8a92b2' },
-    { ...base, id: 'solana:mainnet:native', chain: 'solana', chainLabel: 'Solana', symbol: 'SOL', name: 'Solana', decimals: 9, dp: 8, balanceBase: '7560000000', price: 162.17, fiat: 1226, allocation: 9.7, color: '#9945ff' }
+    { ...base, id: 'bitcoin:mainnet:native', chain: 'bitcoin', network: 'bitcoin', group: 'BTC', chainLabel: 'Bitcoin', symbol: 'BTC', name: 'Bitcoin', decimals: 8, dp: 8, balanceBase: '10850000', price: 66728.1, fiat: 7240, allocation: 57.1, color: '#f7931a' },
+    { ...base, id: 'ethereum:mainnet:native', chain: 'evm', network: 'ethereum', group: 'ETH', chainLabel: 'Ethereum', symbol: 'ETH', name: 'Ethereum', decimals: 18, dp: 8, balanceBase: '1256400000000000000', price: 3357.5, fiat: 4218.32, allocation: 33.3, color: '#8a92b2' },
+    { ...base, id: 'solana:mainnet:native', chain: 'solana', network: 'solana', group: 'SOL', chainLabel: 'Solana', symbol: 'SOL', name: 'Solana', decimals: 9, dp: 8, balanceBase: '7560000000', price: 162.17, fiat: 1226, allocation: 9.7, color: '#9945ff' }
   ]
 }
 export function fixturePortfolio(env: Env): PortfolioView {
   if (env === 'testnet') {
-    const z = previewAssets().map(a => ({ ...a, id: a.id.replace('mainnet', 'testnet'), balanceBase: '0', fiat: null, price: null, allocation: null, chainLabel: a.chainLabel + ' (test)' }))
-    return { env, currency: 'USD', assets: z, totalFiat: null, complete: true, change24hPct: null, fetchedAt: END, priceSource: null, priceAt: null, chains: { bitcoin: { status: 'ok' }, evm: { status: 'ok' }, solana: { status: 'ok' } }, preview: true }
+    const z = previewAssets().map(a => ({ ...a, id: a.id.replace('mainnet', 'testnet').replace('ethereum:', 'sepolia:'), balanceBase: '0', fiat: null, price: null, allocation: null, chainLabel: a.chainLabel + ' (test)' }))
+    return { env, currency: 'USD', assets: z, totalFiat: null, complete: true, change24hPct: null, fetchedAt: END, priceSource: null, priceAt: null, nets: {}, preview: true }
   }
-  return { env, currency: 'USD', assets: previewAssets(), totalFiat: 12684.32, complete: true, change24hPct: 2.4, fetchedAt: END, priceSource: 'preview', priceAt: END, chains: { bitcoin: { status: 'ok' }, evm: { status: 'ok' }, solana: { status: 'ok' } }, preview: true }
+  return { env, currency: 'USD', assets: previewAssets(), totalFiat: 12684.32, complete: true, change24hPct: 2.4, fetchedAt: END, priceSource: 'preview', priceAt: END, nets: {}, preview: true }
 }
 
 function mulberry(a: number) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }

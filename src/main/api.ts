@@ -7,24 +7,34 @@ import type { ActivityService } from './activity'
 import type { SendService } from './send'
 import type { DappService } from './dapp'
 import type { Bridge } from './bridge'
+import type { RiskService } from './risk'
+import { buildExtraApi, type FilesPort } from './extra-api'
 import { validateAddress } from '../core/address'
-import { EXPLORER } from '../core/providers/chains'
+import { NETS } from '../core/networks'
 
 const Env = z.enum(['mainnet', 'testnet'])
 const Cur = z.enum(['USD', 'EUR', 'GBP'])
-const Fam = z.enum(['bitcoin', 'evm', 'solana'])
+const Fam = z.enum(['bitcoin', 'litecoin', 'evm', 'solana', 'ton'])
 const Str = (max = 200) => z.string().max(max)
 
 export interface ApiDeps {
   svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
+  files: FilesPort; applyRpc: () => void; risk: RiskService
   win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void
 }
 type Handler = (...a: unknown[]) => unknown | Promise<unknown>
 
-const EXPLORER_HOSTS = new Set(Object.values(EXPLORER).flatMap(m => Object.values(m)).map(u => new URL(u).host))
+const EXPLORER_HOSTS = new Set(NETS.map(n => new URL(n.explorer).host))
 
 /** Every handler validates its arguments. In preview mode nothing that touches a wallet is reachable. */
 export function buildApi(d: ApiDeps): Record<Channel, Handler> {
+  return { ...baseApi(d), ...buildExtraApi(d, wrapper(d)) } as Record<Channel, Handler>
+}
+const wrapper = (d: ApiDeps) => <A extends z.ZodTypeAny>(schema: A, fn: (a: z.infer<A>) => unknown): Handler => (...args) => {
+  if (d.preview !== 'off') throw new Error('PREVIEW_MODE: wallet operations are disabled in preview')
+  return fn(schema.parse(args))
+}
+function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
   const { svc } = d
   const w = <A extends z.ZodTypeAny>(schema: A, fn: (a: z.infer<A>) => unknown): Handler => (...args) => {
     if (d.preview !== 'off') throw new Error('PREVIEW_MODE: wallet operations are disabled in preview')
@@ -37,11 +47,11 @@ export function buildApi(d: ApiDeps): Record<Channel, Handler> {
     beginCreate: w(z.tuple([z.union([z.literal(12), z.literal(24)])]), ([n]) => svc.beginCreate(n)),
     finishCreate: w(z.tuple([Str(256), z.record(z.string(), Str(20)), Str(40).optional()]), ([pw, c, n]) => svc.finishCreate(pw, c as Record<number, string>, n)),
     previewImport: w(z.tuple([Str(600), Str(256)]), ([m, p]) => svc.previewImport(m, p)),
-    finishImport: w(z.tuple([Str(600), Str(256), Str(256), Str(40).optional()]), ([m, p, pw, n]) => svc.finishImport(m, p, pw, n)),
+    finishImport: w(z.tuple([Str(600), Str(256), Str(256), Str(40).optional(), z.enum(['v4r2', 'v5r1']).optional()]), ([m, p, pw, n, v]) => svc.finishImport(m, p, pw, n, v)),
     unlock: w(z.tuple([Str(256)]), ([pw]) => svc.unlock(pw)),
     lock: w(none, () => { svc.lock() }),
     accounts: w(none, () => svc.accounts()),
-    addAccount: w(z.tuple([Fam, Env, Str(40).optional()]), ([f, n, name]) => svc.addAccount(f, n, name)),
+    addAccount: w(z.tuple([Fam, Env, Str(40).optional(), z.enum(['v4r2', 'v5r1']).optional()]), ([f, n, name, v]) => svc.addAccount(f, n, name, v)),
     rename: w(z.tuple([Str(64), Str(40)]), ([id, n]) => svc.rename(id, n)),
     reorder: w(z.tuple([z.array(Str(64)).max(500)]), ([ids]) => svc.reorder(ids)),
     addWatch: w(z.tuple([Fam, Env, Str(120), Str(40)]), ([f, n, a, name]) => {
@@ -51,7 +61,7 @@ export function buildApi(d: ApiDeps): Record<Channel, Handler> {
     reveal: w(z.tuple([Str(256)]), ([pw]) => svc.reveal(pw)),
     changePassword: w(z.tuple([Str(256), Str(256)]), ([o, n]) => svc.changePassword(o, n)),
     setIdleMinutes: w(z.tuple([z.number()]), ([m]) => svc.setIdleMinutes(m)),
-    portfolio: w(z.tuple([Env, Cur, z.boolean().optional()]), async ([e, c, f]) => { svc.accounts(); return d.portfolio.portfolio(e, c, f) }),
+    portfolio: w(z.tuple([Env, Cur, z.boolean().optional(), Str(40).optional()]), async ([e, c, f, n]) => { svc.accounts(); return d.portfolio.portfolio(e, c, f, n) }),
     history: w(z.tuple([Env, Cur, z.number(), z.number()]), ([e, c, a, b]) => { svc.accounts(); return d.portfolio.history(e, c, a, b) }),
     marketHistory: w(z.tuple([Str(12).regex(/^[A-Za-z0-9]+$/), Cur, z.number().int().min(1).max(730)]), ([t, c, days]) => { svc.accounts(); return d.portfolio.marketHistory(t.toUpperCase(), c, days) }),
     activity: w(z.tuple([Env]), async ([e]) => { svc.accounts(); return d.activity.list(e) }),

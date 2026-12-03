@@ -11,87 +11,6 @@ import { FAMILY_LABEL, netLabel, type Acct } from './types'
 
 type Load<T> = { data: T | null; error: string | null; loading: boolean }
 
-// ------------------------------------------------------------------ Assets
-export function AssetsPage({ pf, onOpen, onRefresh, preview }: { pf: Load<PortfolioView>; onOpen: (a: AssetView) => void; onRefresh: () => void; preview: boolean }) {
-  const { p, set } = usePrefs()
-  const [q, setQ] = useState(''); const [showHidden, setShowHidden] = useState(false); const [showUnlisted, setShowUnlisted] = useState(false)
-  const all = pf.data?.assets ?? []
-  const match = (a: AssetView) => !q || `${a.name} ${a.symbol} ${a.contract ?? ''} ${a.chainLabel}`.toLowerCase().includes(q.toLowerCase())
-  const listed = all.filter(a => a.listed && match(a))
-  const visible = listed.filter(a => !p.hiddenAssets.includes(a.id))
-  const hidden = listed.filter(a => p.hiddenAssets.includes(a.id))
-  const unlisted = all.filter(a => !a.listed && match(a))
-  const toggleHide = (id: string) => set({ hiddenAssets: p.hiddenAssets.includes(id) ? p.hiddenAssets.filter(x => x !== id) : [...p.hiddenAssets, id] })
-  const Row = ({ a }: { a: AssetView }) => (
-    <div className="list-row">
-      <TokenIcon asset={a} size={38}/>
-      <button className="linkrow grow" onClick={() => onOpen(a)} aria-label={`${a.name} details`}>
-        <b>{a.name}</b> <span className="tag">{a.chainLabel}</span>{!a.listed && <span className="tag watch">unverified</span>}
-        <small>{a.symbol}{a.contract ? ` · ${a.contract.slice(0, 8)}…${a.contract.slice(-6)}` : ' · native'}</small>
-      </button>
-      <div style={{ textAlign: 'right' }}><b className="num">{a.balanceBase === null ? 'Unavailable' : p.hideBalance ? HIDDEN : a.fiat !== null ? fmtFiat(a.fiat, p.currency) : '—'}</b><small className="num">{amountText(a, p.hideBalance)}</small></div>
-      <button className="icon-btn" aria-label={p.hiddenAssets.includes(a.id) ? `Show ${a.symbol}` : `Hide ${a.symbol}`} title={p.hiddenAssets.includes(a.id) ? 'Show in portfolio' : 'Hide from portfolio'} onClick={() => toggleHide(a.id)}>{p.hiddenAssets.includes(a.id) ? <Eye size={17}/> : <EyeOff size={17}/>}</button>
-    </div>
-  )
-  return (
-    <div className="page"><div className="page-in panel">
-      <PageHead title="Assets" sub={preview ? 'Preview data' : `${visible.length} shown · ${hidden.length} hidden · ${unlisted.length} unverified`} right={!preview && <button className="ghost-btn" onClick={onRefresh}>Refresh</button>}/>
-      <div className="row" style={{ marginBottom: 14 }}><div style={{ position: 'relative', flex: 1 }}><Search size={16} style={{ position: 'absolute', left: 12, top: 12, color: 'var(--ink3)' }}/><input className="input" style={{ paddingLeft: 34 }} placeholder="Search by name, symbol, network or contract" value={q} onChange={e => setQ(e.target.value)} aria-label="Search assets"/></div></div>
-      {pf.error && <div className="err" role="alert">{pf.error}</div>}
-      {visible.map(a => <Row key={a.id} a={a}/>)}
-      {!visible.length && <div className="notice">{pf.loading ? 'Loading…' : 'No assets match.'}</div>}
-      {hidden.length > 0 && <><button className="ghost-btn" onClick={() => setShowHidden(s => !s)}>{showHidden ? 'Hide' : 'Show'} {hidden.length} hidden asset{hidden.length === 1 ? '' : 's'}</button>{showHidden && <div style={{ marginTop: 8 }}>{hidden.map(a => <Row key={a.id} a={a}/>)}</div>}</>}
-      {unlisted.length > 0 && <>
-        <div className="sec">Unverified tokens</div>
-        <div className="notice warn">These tokens were sent to your address but are not in Slint's verified registry. They have no price and are excluded from your total. Do not interact with tokens you do not recognise.</div>
-        <button className="ghost-btn" onClick={() => setShowUnlisted(s => !s)}>{showUnlisted ? 'Hide' : 'Show'} {unlisted.length} unverified</button>
-        {showUnlisted && <div style={{ marginTop: 8 }}>{unlisted.map(a => <Row key={a.id} a={a}/>)}</div>}
-      </>}
-    </div></div>
-  )
-}
-
-// ------------------------------------------------------------------ Asset detail
-export function AssetDetail({ asset, accounts, activity, env, onBack, onSend, onReceive, preview, utc }: { asset: AssetView; accounts: Acct[]; activity: ActivityItem[]; env: Env; onBack: () => void; onSend: () => void; onReceive: () => void; preview: boolean; utc: boolean }) {
-  const { p } = usePrefs()
-  const [h, setH] = useState<HistoryView | null>(null)
-  useEffect(() => {
-    setH(null); if (preview || !asset.priceTicker) return
-    let dead = false; window.slint.marketHistory(asset.priceTicker, p.currency, 30).then(v => { if (!dead) setH(v) }).catch(() => { if (!dead) setH({ kind: 'market', points: [], note: 'Market history unavailable' }) })
-    return () => { dead = true }
-  }, [asset.id, asset.priceTicker, p.currency, preview])
-  const mine = accounts.filter(a => asset.accountIds.includes(a.id))
-  const rel = activity.filter(i => i.symbol === asset.symbol && i.chain === asset.chain)
-  return (
-    <div className="page"><div className="page-in panel">
-      <button className="ghost-btn" onClick={onBack} style={{ marginBottom: 14 }}>← Back</button>
-      <div className="row sb" style={{ marginBottom: 14 }}>
-        <div className="row" style={{ gap: 16 }}><TokenIcon asset={asset} size={56}/><div><h1 style={{ fontSize: 28 }}>{asset.name}</h1><div className="muted">{asset.symbol} · {asset.chainLabel}</div></div></div>
-        <div className="row"><button className="btn-send" style={{ width: 108 }} onClick={onSend}><ArrowUpRight size={18}/>Send</button><button className="btn-recv" style={{ width: 120 }} onClick={onReceive}><ArrowDownToLine size={18}/>Receive</button></div>
-      </div>
-      <div className="cust-grid">
-        <div className="cust-card"><h3>Balance</h3><div style={{ fontSize: 26, fontWeight: 750 }} className="num">{asset.balanceBase === null ? 'Unavailable' : p.hideBalance ? HIDDEN : `${fmtUnits(asset.balanceBase, asset.decimals, asset.dp)} ${asset.symbol}`}</div>
-          <div className="muted num">{asset.fiat !== null && !p.hideBalance ? fmtFiat(asset.fiat, p.currency) : asset.price === null ? 'Fiat value unavailable' : HIDDEN}{asset.price !== null && !p.hideBalance && <> · 1 {asset.symbol} = {fmtFiat(asset.price, p.currency)}</>}</div></div>
-        <div className="cust-card"><h3>Asset identity</h3>
-          <div className="muted" style={{ fontSize: 13 }}>Network</div><div>{asset.chainLabel}</div>
-          <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>{asset.native ? 'Type' : asset.chain === 'evm' ? 'Contract (full)' : 'Mint (full)'}</div>
-          {asset.contract ? <><div className="mono">{asset.contract}</div><CopyButton text={asset.contract} label="Copy"/></> : <div>Native asset</div>}
-        </div>
-      </div>
-      <div className="sec">Market price (30 days)</div>
-      <div className="card" style={{ height: 230, position: 'relative' }}>
-        {h && h.points.length > 1 ? <Chart points={h.points} hidden={false} currency={p.currency} style={p.chartStyle} fill={p.chartFill} rangeDays={30} label={`${asset.symbol} market price`}/> : <div className="chart-empty"><b>{preview ? 'Preview' : asset.priceTicker ? (h ? 'Unavailable' : 'Loading…') : 'No market price'}</b><span>{h?.note ?? (asset.priceTicker ? '' : 'This asset has no price source (test networks and unverified tokens are not priced).')}</span></div>}
-      </div>
-      {h && h.points.length > 1 && <small className="muted">{h.note}</small>}
-      <div className="sec">Held in</div>
-      {mine.length ? mine.map(a => <div className="list-row" key={a.id}><div className="grow"><b>{a.name}</b><div className="mono muted">{a.address}</div></div><CopyButton text={a.address}/></div>) : <div className="notice">{preview ? 'Preview data.' : 'No account holds this asset yet.'}</div>}
-      <div className="sec">Activity</div>
-      <ul className="tx-list">{rel.slice(0, 8).map(i => <TxRow key={i.id} i={i} hidden={p.hideBalance} utc={utc}/>)}</ul>
-      {!rel.length && <div className="notice">No activity for {asset.symbol} yet. {asset.chain === 'evm' && 'Ethereum incoming history needs an indexer that is not configured; sends from Slint are listed.'}</div>}
-    </div></div>
-  )
-}
-
 // ------------------------------------------------------------------ Activity
 export function ActivityPage({ act, onRefresh, preview, utc }: { act: Load<ActivityView>; onRefresh: () => void; preview: boolean; utc: boolean }) {
   const { p } = usePrefs()
@@ -163,7 +82,7 @@ export function AccountsPage({ accts, setAccts, env, preview }: { accts: Acct[];
 }
 
 // ------------------------------------------------------------------ Security
-export function SecurityPage({ preview, onLock }: { preview: boolean; onLock: () => void }) {
+export function SecurityPage({ preview, onLock, riskOn, setRiskOn }: { preview: boolean; onLock: () => void; riskOn: boolean; setRiskOn: (v: boolean) => void }) {
   const [pw, setPw] = useState(''); const [phrase, setPhrase] = useState(''); const [np, setNp] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const [idle, setIdle] = useState(5)
   useEffect(() => { if (!phrase) return; const t = setTimeout(() => setPhrase(''), 30_000); return () => clearTimeout(t) }, [phrase])
   if (preview) return <div className="page"><div className="page-in panel"><PageHead title="Security"/><div className="notice">Security settings are not available in preview mode.</div></div></div>
@@ -182,6 +101,8 @@ export function SecurityPage({ preview, onLock }: { preview: boolean; onLock: ()
       <Field label="New password (10+ characters)"><input type="password" value={np} onChange={e => setNp(e.target.value)} autoComplete="new-password"/></Field>
       <button className="ghost-btn" disabled={!pw || np.length < 10} onClick={() => void run(() => window.slint.changePassword(pw, np), 'Password changed').finally(() => { setNp(''); setPw('') })}>Change password (uses the current password above)</button>
       {err && <div className="err" role="alert">{err}</div>}<div role="status" className="muted">{msg}</div>
+      <div className="sec">Token risk check (optional)</div>
+      <div className="list-row"><div className="grow"><b>Rate tokens you receive</b><small>When on, unverified tokens get a rating (low, medium, high or unknown) from public security data: scam flags, honeypot checks, mint and freeze powers. It is informational only and never blocks anything. Only the token's contract address is sent to GoPlus, RugCheck, the TON indexer and block explorers: never your addresses or balances.</small></div><Switch label="Token risk check" checked={riskOn} onChange={setRiskOn}/></div>
       <div className="sec">What this protects</div>
       <div className="notice">The vault is encrypted with a key derived from your password (scrypt) using XChaCha20-Poly1305. It protects a stolen vault file. It does not protect against malware on this computer while the wallet is unlocked. Slint has not had an independent security audit.</div>
     </div></div>
@@ -209,6 +130,9 @@ export function CustomizePage() {
         <div className="cust-card"><h3>Glass</h3>
           <Field label={`Blur: ${p.blur}px`}><input type="range" min={0} max={32} value={p.blur} onChange={e => set({ blur: +e.target.value })}/></Field>
           <Field label={`Opacity: ${Math.round(p.glass * 100)}%`}><input type="range" min={55} max={130} value={Math.round(p.glass * 100)} onChange={e => set({ glass: +e.target.value / 100 })}/></Field></div>
+        <div className="cust-card"><h3>Window layout</h3>
+          <Segmented label="Window layout" value={p.layout} onChange={v => set({ layout: v })} options={[{ v: 'compact', l: 'Compact' }, { v: 'comfortable', l: 'Comfortable' }, { v: 'wide', l: 'Wide' }, { v: 'full', l: 'Fill window' }]}/>
+          <small className="muted">Keeps the app centred at a comfortable size so you can see the background around it. Fill window uses every pixel.</small></div>
         <div className="cust-card"><h3>Shape and density</h3>
           <Segmented label="Corners" value={p.radius} onChange={v => set({ radius: v })} options={[{ v: 'sharp', l: 'Crisp' }, { v: 'modest', l: 'Soft' }, { v: 'round', l: 'Pillowy' }]}/>
           <div style={{ height: 10 }}/><Segmented label="Density" value={p.density} onChange={v => set({ density: v })} options={[{ v: 'comfortable', l: 'Comfortable' }, { v: 'compact', l: 'Compact' }]}/>

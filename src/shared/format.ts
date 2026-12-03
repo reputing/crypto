@@ -17,7 +17,7 @@ export const fmtFiat = (n: number, cur: Currency = 'USD') =>
 export function fmtCompact(n: number, cur: Currency = 'USD'): string {
   const sym = cur === 'USD' ? '$' : cur === 'EUR' ? '€' : '£'
   const a = Math.abs(n)
-  const s = a >= 1e9 ? `${(a / 1e9).toFixed(1)}B` : a >= 1e6 ? `${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${(a / 1e3).toFixed(1)}K` : a.toFixed(0)
+  const s = a >= 1e9 ? `${(a / 1e9).toFixed(1)}B` : a >= 1e6 ? `${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${(a / 1e3).toFixed(1)}K` : a >= 100 ? a.toFixed(0) : a >= 1 ? a.toFixed(2) : a.toFixed(a === 0 ? 0 : 4)
   return `${n < 0 ? '-' : ''}${sym}${s}`
 }
 export const fmtPct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`

@@ -19,7 +19,7 @@ const mk = () => {
     estimateGas: async () => st.est(), sendRawTransaction: async ({ serializedTransaction }: any) => { sent.push(serializedTransaction); return '0x' },
     getTransactionReceipt: async () => { throw new Error('could not be found') }, getTransaction: async () => { throw new Error('could not be found') } } as unknown as EvmClient
   let t = 1_000_000; const clock = { now: () => t, advance: (ms: number) => { t += ms } }
-  const activity = new ActivityService(path.join(dir, 's'), () => svc.accounts(), () => client, clock.now)
+  const activity = new ActivityService(path.join(dir, 's'), () => svc.accounts(), () => client, () => [], clock.now)
   const reads: string[] = []
   const dapp = new DappService(path.join(dir, 's'), svc, activity, () => client, async (_e, m) => { reads.push(m); return '0x10' }, clock.now)
   return { dir, svc, dapp, sent, st, clock, reads, activity }
@@ -119,9 +119,9 @@ describe('transactions', () => {
   it('decodes ERC-20 approve and flags unlimited; unknown calldata is labelled undecodable', async () => {
     const abi = parseAbi(['function approve(address,uint256)', 'function transfer(address,uint256)'])
     const usdc = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
-    const d1 = decodeTx(encodeFunctionData({ abi, functionName: 'approve', args: [TO, 2n ** 256n - 1n] }), usdc); expect(d1).toMatchObject({ kind: 'approve', unlimited: true, spender: TO }); expect(d1.text).toMatch(/UNLIMITED/)
-    const d2 = decodeTx(encodeFunctionData({ abi, functionName: 'transfer', args: [TO, 2_500_000n] }), usdc); expect(d2.kind).toBe('transfer'); expect(d2.text).toMatch(/2\.5 USDC/)
-    expect(decodeTx('0xdeadbeef', usdc).kind).toBe('unknown')
+    const d1 = decodeTx(encodeFunctionData({ abi, functionName: 'approve', args: [TO, 2n ** 256n - 1n] }), usdc, 'sepolia'); expect(d1).toMatchObject({ kind: 'approve', unlimited: true, spender: TO }); expect(d1.text).toMatch(/UNLIMITED/)
+    const d2 = decodeTx(encodeFunctionData({ abi, functionName: 'transfer', args: [TO, 2_500_000n] }), usdc, 'sepolia'); expect(d2.kind).toBe('transfer'); expect(d2.text).toMatch(/2\.5 USDC/)
+    expect(decodeTx('0xdeadbeef', usdc, 'sepolia').kind).toBe('unknown')
   })
   it('wrong chain, foreign sender, no recipient, insufficient funds, reverting simulation are refused; stale nonce is refused at approval', async () => {
     const m = mk(); const { addr } = await connect(m)

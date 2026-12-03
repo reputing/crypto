@@ -1,11 +1,12 @@
 export type Env = 'mainnet' | 'testnet'
-export type Family = 'bitcoin' | 'evm' | 'solana'
+export type Family = 'bitcoin' | 'litecoin' | 'evm' | 'solana' | 'ton'
 export type Currency = 'USD' | 'EUR' | 'GBP'
 
 export interface AssetView {
-  id: string               // chain:network:contract-or-native  (symbols are never identifiers)
+  id: string               // network:env:contract-or-native  (symbols are never identifiers)
   chain: Family
-  chainLabel: string       // e.g. "Ethereum Sepolia"
+  network: string          // network key, e.g. 'base', 'ton'
+  chainLabel: string       // e.g. "Base"
   symbol: string
   name: string
   decimals: number
@@ -20,21 +21,27 @@ export interface AssetView {
   contract?: string
   color: string
   stable?: boolean
-  listed: boolean
+  listed: boolean          // verified by Slint's registry (false = "unverified": from a public list or discovered on-chain)
+  source: 'native' | 'registry' | 'tokenlist' | 'custom' | 'discovered'
+  group?: string           // verified assets with the same group (e.g. USDC on several networks) are shown as one row
   accountIds: string[]
+  stale?: boolean          // last known value kept because the live read failed
+  asOf?: number            // when the value was last read successfully
 }
-export interface ChainStatus { status: 'ok' | 'error'; error?: string }
+export interface NetStatus { status: 'ok' | 'stale' | 'error'; error?: string; asOf?: number; label: string }
 export interface PortfolioView {
   env: Env
   currency: Currency
   assets: AssetView[]
   totalFiat: number | null     // sum of priced assets only
-  complete: boolean            // false if any held asset or chain is unpriced/unavailable
+  complete: boolean            // false if any held asset or network is unpriced, unavailable or stale
   change24hPct: number | null
   fetchedAt: number | null
   priceSource: string | null
   priceAt: number | null
-  chains: Record<Family, ChainStatus>
+  nets: Record<string, NetStatus>
+  offline?: boolean            // true when no network could be reached at all
+  fromCache?: boolean          // true when this view came from disk (instant start) and is being refreshed
   preview?: boolean
 }
 export interface HistoryPoint { t: number; v: number }
@@ -45,6 +52,7 @@ export interface ActivityItem {
   id: string
   accountId: string
   chain: Family
+  network?: string
   env: Env
   direction: 'in' | 'out'
   symbol: string
@@ -58,6 +66,7 @@ export interface ActivityItem {
   explorerUrl: string | null
   counterparty?: string
   origin: 'local' | 'chain'
+  note?: string
 }
 export interface ActivityView { items: ActivityItem[]; notes: string[] }
 

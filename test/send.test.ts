@@ -23,8 +23,8 @@ const mk = () => {
   } as unknown as EvmClient
   let t = 1_000_000
   const clock = { now: () => t, advance: (ms: number) => { t += ms } }
-  const activity = new ActivityService(path.join(dir, 's'), () => svc.accounts(), () => client, clock.now)
-  const send = new SendService(svc, activity, () => client, clock.now)
+  const activity = new ActivityService(path.join(dir, 's'), () => svc.accounts(), () => client, () => [], clock.now)
+  const send = new SendService(svc, activity, () => client, () => [], clock.now)
   const acct = svc.accounts().find(a => a.family === 'evm' && a.network === 'testnet')!
   return { svc, send, activity, sent, state, acct, clock, dir }
 }
@@ -32,7 +32,7 @@ const mk = () => {
 describe('send service', () => {
   it('signs exactly the reviewed payload, once', async () => {
     const { send, sent, acct } = mk()
-    const r = await send.prepare({ accountId: acct.id, assetId: 'evm:testnet:native', to: TO, amount: '0.25' })
+    const r = await send.prepare({ accountId: acct.id, assetId: 'sepolia:testnet:native', to: TO, amount: '0.25' })
     expect(r.simulation.status).toBe('ok'); expect(r.amountBase).toBe((25n * 10n ** 16n).toString())
     const [a, b] = await Promise.allSettled([send.confirm(r.id), send.confirm(r.id)]) // duplicate delivery
     expect([a.status, b.status].sort()).toEqual(['fulfilled', 'rejected'])
@@ -43,7 +43,7 @@ describe('send service', () => {
   })
   it('ERC-20 review encodes a token transfer, not a native send', async () => {
     const { send, sent, acct } = mk()
-    const r = await send.prepare({ accountId: acct.id, assetId: 'evm:testnet:0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', to: TO, amount: '2.5' })
+    const r = await send.prepare({ accountId: acct.id, assetId: 'sepolia:testnet:0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', to: TO, amount: '2.5' })
     expect(r.symbol).toBe('USDC'); expect(r.amountBase).toBe('2500000')
     await send.confirm(r.id)
     const d = parseTransaction(sent[0] as `0x${string}`)
@@ -51,14 +51,14 @@ describe('send service', () => {
   })
   it('rejects after lock, after expiry, and on stale nonce', async () => {
     const m = mk()
-    const r1 = await m.send.prepare({ accountId: m.acct.id, assetId: 'evm:testnet:native', to: TO, amount: '0.1' })
+    const r1 = await m.send.prepare({ accountId: m.acct.id, assetId: 'sepolia:testnet:native', to: TO, amount: '0.1' })
     m.svc.lock(); m.send.invalidateAll()
     await expect(m.send.confirm(r1.id)).rejects.toThrow()
     m.svc.unlock('password number 1')
-    const r2 = await m.send.prepare({ accountId: m.acct.id, assetId: 'evm:testnet:native', to: TO, amount: '0.1' })
+    const r2 = await m.send.prepare({ accountId: m.acct.id, assetId: 'sepolia:testnet:native', to: TO, amount: '0.1' })
     m.clock.advance(3 * 60_000)
     await expect(m.send.confirm(r2.id)).rejects.toThrow(/expired/)
-    const r3 = await m.send.prepare({ accountId: m.acct.id, assetId: 'evm:testnet:native', to: TO, amount: '0.1' })
+    const r3 = await m.send.prepare({ accountId: m.acct.id, assetId: 'sepolia:testnet:native', to: TO, amount: '0.1' })
     m.state.nonce = 4
     await expect(m.send.confirm(r3.id)).rejects.toThrow(/nonce/)
     expect(m.sent.length).toBe(0)
@@ -66,27 +66,25 @@ describe('send service', () => {
   it('refuses watch-only, wrong-chain and invalid recipients', async () => {
     const m = mk()
     const w = m.svc.addWatch('evm', 'testnet', TO, 'w').find(a => a.kind === 'watch')!
-    await expect(m.send.prepare({ accountId: w.id, assetId: 'evm:testnet:native', to: TO, amount: '1' })).rejects.toThrow(/Watch-only/)
+    await expect(m.send.prepare({ accountId: w.id, assetId: 'sepolia:testnet:native', to: TO, amount: '1' })).rejects.toThrow(/Watch-only/)
     const btc = m.svc.accounts().find(a => a.family === 'bitcoin')!
-    await expect(m.send.prepare({ accountId: btc.id, assetId: 'evm:testnet:native', to: TO, amount: '1' })).rejects.toThrow(/Ethereum/)
-    await expect(m.send.prepare({ accountId: m.acct.id, assetId: 'evm:testnet:native', to: '0x123', amount: '1' })).rejects.toThrow(/valid Ethereum address/)
-    await expect(m.send.prepare({ accountId: m.acct.id, assetId: 'evm:mainnet:native', to: TO, amount: '1' })).rejects.toThrow(/different networks/)
+    await expect(m.send.prepare({ accountId: btc.id, assetId: 'sepolia:testnet:native', to: TO, amount: '1' })).rejects.toThrow(/Ethereum/)
+    await expect(m.send.prepare({ accountId: m.acct.id, assetId: 'sepolia:testnet:native', to: '0x123', amount: '1' })).rejects.toThrow(/valid Ethereum address/)
+    await expect(m.send.prepare({ accountId: m.acct.id, assetId: 'ethereum:mainnet:native', to: TO, amount: '1' })).rejects.toThrow(/different networks/)
   })
   it('broadcast timeout is recorded as unknown and reconciled by hash later', async () => {
     const m = mk(); m.state.failBroadcast = true
-    const r = await m.send.prepare({ accountId: m.acct.id, assetId: 'evm:testnet:native', to: TO, amount: '0.1' })
+    const r = await m.send.prepare({ accountId: m.acct.id, assetId: 'sepolia:testnet:native', to: TO, amount: '0.1' })
     await expect(m.send.confirm(r.id)).rejects.toThrow(/unknown/)
-    let list = await m.activity.list('testnet')
-    expect(list.items.find(i => i.origin === 'local')!.status).toBe('unknown')
+    expect(m.activity.localTxs()[0].status).toBe('unknown')
     m.state.receipt = 'success'
     await m.activity.reconcile()
-    list = await m.activity.list('testnet')
-    expect(list.items.find(i => i.origin === 'local')!.status).toBe('confirmed')
+    expect(m.activity.localTxs()[0].status).toBe('confirmed')
   })
   it('reverted receipt is shown as failed, not success', async () => {
     const m = mk()
-    const r = await m.send.prepare({ accountId: m.acct.id, assetId: 'evm:testnet:native', to: TO, amount: '0.1' })
+    const r = await m.send.prepare({ accountId: m.acct.id, assetId: 'sepolia:testnet:native', to: TO, amount: '0.1' })
     await m.send.confirm(r.id); m.state.receipt = 'reverted'; await m.activity.reconcile()
-    expect((await m.activity.list('testnet')).items.find(i => i.origin === 'local')!.status).toBe('failed')
+    expect(m.activity.localTxs()[0].status).toBe('failed')
   })
 })

@@ -1,16 +1,20 @@
-import { app, BrowserWindow, ipcMain, nativeImage, powerMonitor, session, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Notification, nativeImage, powerMonitor, session, shell, type IpcMainInvokeEvent } from 'electron'
+import fs from 'node:fs'
 import path from 'node:path'
 import { WalletService } from './service'
 import { PortfolioService } from './portfolio'
 import { ActivityService } from './activity'
 import { SendService } from './send'
+import { NotifyService } from './notify'
+import { RiskService } from './risk'
 import { buildApi } from './api'
+import type { FilesPort } from './extra-api'
 import { CHANNELS } from './ipc'
 import { DappService } from './dapp'
 import { Bridge } from './bridge'
-import { createPublicClient, http } from 'viem'
 import { CcxtPriceProvider, ccxtExchanges } from '../core/providers/prices'
-import { EVM_CHAINS, makeClient } from '../core/chains/evm'
+import { evmChainOf, makeClient } from '../core/chains/evm'
+import { evmClient, setCustomRpc } from '../core/providers/chains'
 
 const previewEnv = process.env.SLINT_PREVIEW
 const preview: 'off' | 'on' | 'clean' = previewEnv === 'clean' ? 'clean' : previewEnv || process.argv.includes('--preview') ? 'on' : 'off'
@@ -23,19 +27,39 @@ const state = path.join(app.getPath('userData'), 'state')
 let win: BrowserWindow | null = null
 const svc = new WalletService(path.join(app.getPath('userData'), 'vault'))
 const prices = new CcxtPriceProvider(ccxtExchanges())
-const portfolio = new PortfolioService(state, prices, () => svc.accounts())
-const clientFor = (env: 'mainnet' | 'testnet') => makeClient(EVM_CHAINS[env])
-const activity = new ActivityService(state, () => svc.accounts(), clientFor)
-const send = new SendService(svc, activity, clientFor)
-const rpcClients: Record<string, ReturnType<typeof createPublicClient>> = {}
-const rpc = (env: 'mainnet' | 'testnet', method: string, params: unknown[]) =>
-  (rpcClients[env] ??= createPublicClient({ transport: http(EVM_CHAINS[env].rpc, { timeout: 15_000, retryCount: 1 }) })).request({ method, params } as never)
+const safeAccounts = () => { try { return svc.accounts() } catch { return [] } }
+const safeCustom = () => { try { return svc.customTokens() } catch { return [] } }
+const portfolio = new PortfolioService(state, prices, safeAccounts, safeCustom)
+const clientFor = (net: string) => makeClient(evmChainOf(net))
+const activity = new ActivityService(state, safeAccounts, clientFor, safeCustom)
+const send = new SendService(svc, activity, clientFor, safeCustom)
+const risk = new RiskService(state)
+const notify = new NotifyService(state, portfolio, activity, risk)
+const rpc = (env: 'mainnet' | 'testnet', method: string, params: unknown[]) => evmClient(env === 'mainnet' ? 'ethereum' : 'sepolia').request({ method, params } as never)
 const dapp = new DappService(state, svc, activity, clientFor, rpc as never)
 const bridge = preview === 'off' ? new Bridge(path.join(app.getPath('userData'), 'bridge'), dapp) : null
 const extensionDir = app.isPackaged ? path.join(process.resourcesPath, 'extension') : path.join(app.getAppPath(), 'extension')
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 const isDev = !!process.env.ELECTRON_RENDERER_URL
+
+// ---- narrow file access: only native dialogs, only what the feature needs
+const bgFile = () => path.join(state, 'background.jpg')
+const MIME: [string, number[]][] = [['image/png', [0x89, 0x50, 0x4e, 0x47]], ['image/jpeg', [0xff, 0xd8, 0xff]], ['image/gif', [0x47, 0x49, 0x46]], ['image/bmp', [0x42, 0x4d]]]
+const sniff = (b: Buffer) => MIME.find(([, sig]) => sig.every((x, i) => b[i] === x))?.[0] ?? (b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : null)
+const files: FilesPort = {
+  async saveText(defaultName, text, filters) { const r = await dialog.showSaveDialog(win!, { defaultPath: defaultName, filters }); if (r.canceled || !r.filePath) return null; fs.writeFileSync(r.filePath, text, { mode: 0o600 }); return r.filePath },
+  async openText(filters) { const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters }); if (r.canceled || !r.filePaths[0]) return null; const st = fs.statSync(r.filePaths[0]); if (st.size > 5_000_000) throw new Error('That file is too large'); return fs.readFileSync(r.filePaths[0], 'utf8') },
+  async pickImage() {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] }); if (r.canceled || !r.filePaths[0]) return null
+    const st = fs.statSync(r.filePaths[0]); if (st.size > 25_000_000) throw new Error('That image is larger than 25 MB')
+    const buf = fs.readFileSync(r.filePaths[0]); const mime = sniff(buf); if (!mime) throw new Error('That is not a supported image (use PNG, JPEG, WebP, GIF or BMP)')
+    return `data:${mime};base64,${buf.toString('base64')}`
+  },
+  saveBackground(dataUrl) { const m = /^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl); if (!m) throw new Error('Invalid background image'); fs.mkdirSync(state, { recursive: true }); fs.writeFileSync(bgFile(), Buffer.from(m[2], 'base64'), { mode: 0o600 }); fs.writeFileSync(bgFile() + '.type', m[1]) },
+  readBackground() { try { const t = fs.readFileSync(bgFile() + '.type', 'utf8'); return `data:image/${t};base64,${fs.readFileSync(bgFile()).toString('base64')}` } catch { return null } },
+  clearBackground() { for (const f of [bgFile(), bgFile() + '.type']) try { fs.rmSync(f) } catch { /* none */ } }
+}
 
 function trustedSender(e: IpcMainInvokeEvent) {
   const url = e.senderFrame?.url ?? ''
@@ -69,7 +93,8 @@ app.whenReady().then(() => {
   session.defaultSession.webRequest.onHeadersReceived((d, cb) =>
     cb({ responseHeaders: { ...d.responseHeaders, ...(isDev ? {} : { 'Content-Security-Policy': [CSP] }) } }))
 
-  const api = buildApi({ svc, portfolio, activity, send, dapp, bridge, extensionDir, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u) })
+  const applyRpc = () => { try { setCustomRpc(svc.rpcOverrides()) } catch { setCustomRpc({}) } }
+  const api = buildApi({ svc, portfolio, activity, send, dapp, bridge, extensionDir, files, applyRpc, risk, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u) })
   for (const ch of CHANNELS) {
     ipcMain.handle(`slint:${ch}`, async (e, ...args: unknown[]) => {
       if (!trustedSender(e)) throw new Error('Untrusted sender')
@@ -77,7 +102,12 @@ app.whenReady().then(() => {
       catch (err) { return { ok: false, error: err instanceof Error ? (err.name === 'ZodError' ? 'Invalid request' : err.message) : 'Error' } }
     })
   }
-  svc.onLock = () => { send.invalidateAll(); dapp.onLock(); win?.webContents.send('slint:locked') }
+  svc.onUnlock = () => { applyRpc(); if (preview === 'off') notify.start() }
+  svc.onLock = () => { notify.stop(); send.invalidateAll(); dapp.onLock(); win?.webContents.send('slint:locked') }
+  notify.onIncoming = e => {
+    win?.webContents.send('slint:incoming', e)
+    if (Notification.isSupported()) { const n = new Notification({ title: e.title, body: e.body, icon: nativeImage.createFromPath(path.join(app.getAppPath(), 'build', 'icon.png')), silent: false }); n.on('click', () => { win?.show(); win?.focus() }); n.show() }
+  }
   dapp.onPending = () => win?.webContents.send('slint:dapp')
   dapp.onNeedAttention = () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } }
   if (bridge) { bridge.onStatus = () => win?.webContents.send('slint:dapp'); void bridge.start().catch(e => console.error('bridge:', e.message)) }

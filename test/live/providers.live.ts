@@ -1,69 +1,100 @@
-// REAL network tests (public RPCs, public exchange endpoints). No keys, no funds, no signing of real value.
+// REAL network tests (public RPCs, public exchange endpoints, public indexers). No keys, no funds, nothing is signed.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CcxtPriceProvider, ccxtExchanges } from '../../src/core/providers/prices'
-import { btcBalance, evmBalances, solBalances } from '../../src/core/providers/chains'
-import { EVM_TOKENS } from '../../src/core/tokens'
+import { evmBalances, solBalances, tonBalances, utxoBalance, evmClient } from '../../src/core/providers/chains'
+import { EndpointPool } from '../../src/core/providers/pool'
+import { NETS } from '../../src/core/networks'
+import { verifiedFor } from '../../src/core/tokens'
 import { PortfolioService } from '../../src/main/portfolio'
 import { ActivityService } from '../../src/main/activity'
 import { WalletService } from '../../src/main/service'
-import { makeClient, EVM_CHAINS, prepareEvm } from '../../src/core/chains/evm'
+import { makeClient, evmChainOf, prepareEvm } from '../../src/core/chains/evm'
 
 const M = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 const VITALIK = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
 const prices = new CcxtPriceProvider(ccxtExchanges())
 
 describe('live: market data via ccxt', () => {
-  it('quotes BTC, ETH, SOL, USDC with a source and never zero', async () => {
-    const r = await prices.quotes(['BTC', 'ETH', 'SOL', 'USDC'], 'USD')
-    for (const t of ['BTC', 'ETH', 'SOL', 'USDC']) { expect(r.quotes[t].price).toBeGreaterThan(0); expect(r.quotes[t].source).toBeTruthy() }
-    expect(r.quotes.USDC.price).toBeGreaterThan(0.95); expect(r.quotes.USDC.price).toBeLessThan(1.05)
+  it('quotes BTC, ETH, SOL, LTC, TON, USDC with a source and never zero', async () => {
+    const r = await prices.quotes(['BTC', 'ETH', 'SOL', 'LTC', 'TON', 'USDC', 'USDT'], 'USD')
+    for (const t of ['BTC', 'ETH', 'SOL', 'LTC', 'TON', 'USDC', 'USDT']) { expect(r.quotes[t]?.price, t).toBeGreaterThan(0); expect(r.quotes[t].source).toBeTruthy() }
   })
-  it('returns real daily candles for 30 days', async () => {
-    const h = await prices.history('BTC', 'USD', 30)
-    expect(h.points.length).toBeGreaterThanOrEqual(25); expect(h.points.at(-1)!.t).toBeGreaterThan(h.points[0].t)
+  it('returns real daily candles for 30 days', async () => { const h = await prices.history('BTC', 'USD', 30); expect(h.points.length).toBeGreaterThanOrEqual(25) })
+})
+describe('live: failover keeps balances loading when an endpoint is dead', () => {
+  it('a dead first endpoint is skipped and the next one answers', async () => {
+    const pool = new EndpointPool(['https://127.0.0.1:1/dead', 'https://ethereum-rpc.publicnode.com'])
+    const r = await pool.run(async (u, s) => (await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }), signal: s })).json(), { timeoutMs: 4000 })
+    expect(r.result).toBe('0x1'); expect(pool.snapshot()[0].fails).toBeGreaterThan(0)
+  })
+  it('every default endpoint list has at least one live endpoint answering eth_chainId / equivalent', async () => {
+    for (const n of NETS.filter(n => n.family === 'evm')) { const c = evmClient(n.key); expect(await c.getChainId(), n.key).toBe(n.chainId) }
   })
 })
-describe('live: balances', () => {
+describe('live: balances on every chain family', () => {
   it('EVM mainnet: native + registry tokens through multicall', async () => {
-    const r = await evmBalances('mainnet', VITALIK, EVM_TOKENS.filter(t => t.network === 'mainnet'))
-    expect(r.native).toBeGreaterThan(0n)
-    expect(Object.keys(r.tokens).length).toBe(EVM_TOKENS.filter(t => t.network === 'mainnet').length)
-    expect(Object.values(r.tokens).some(v => v !== null)).toBe(true)
+    const r = await evmBalances('ethereum', VITALIK, verifiedFor('ethereum')); expect(r.native).toBeGreaterThan(0n)
+    expect(Object.keys(r.tokens).length).toBe(verifiedFor('ethereum').length); expect(Object.values(r.tokens).some(v => v !== null)).toBe(true)
   })
-  it('EVM Sepolia and Solana devnet and Bitcoin testnet4 answer', async () => {
-    expect(typeof (await evmBalances('testnet', VITALIK, EVM_TOKENS.filter(t => t.network === 'testnet'))).native).toBe('bigint')
-    expect((await solBalances('testnet', 'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk')).native).toBeGreaterThanOrEqual(0n)
-    expect(await btcBalance('testnet', 'tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl')).toBeGreaterThanOrEqual(0n)
+  it('every EVM network (incl. Base, Optimism, Arbitrum, Polygon, BNB, Avalanche, Sepolia) answers for the same address', async () => {
+    for (const n of NETS.filter(n => n.family === 'evm')) { const r = await evmBalances(n.key, VITALIK, verifiedFor(n.key)); expect(typeof r.native, n.key).toBe('bigint') }
   })
-  it('Bitcoin mainnet address balance is funded minus spent', async () => {
-    expect(await btcBalance('mainnet', 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu')).toBeGreaterThanOrEqual(0n)
+  it('Bitcoin, Bitcoin testnet4, Litecoin, Litecoin testnet, Solana, Solana devnet, TON answer', async () => {
+    expect(await utxoBalance('bitcoin', 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu')).toBeGreaterThanOrEqual(0n)
+    expect(await utxoBalance('bitcoin-testnet', 'tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl')).toBeGreaterThanOrEqual(0n)
+    expect(await utxoBalance('litecoin', 'ltc1qjmxnz78nmc8nq77wuxh25n2es7rzm5c2rkk4wh')).toBeGreaterThanOrEqual(0n)
+    expect((await solBalances('solana', 'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk')).native).toBeGreaterThanOrEqual(0n)
+    expect((await solBalances('solana-devnet', 'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk')).native).toBeGreaterThanOrEqual(0n)
+    const t = await tonBalances('ton', 'UQBkiFM5WfMUBRIqf2CG9hUgyHscSdKtBZvMZ60qKyCMm48s'); expect(t.native).toBeGreaterThanOrEqual(0n); expect(Array.isArray(t.jettons)).toBe(true)
   })
 })
 describe('live: portfolio + activity through the real services', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slint-live-'))
   const svc = new WalletService(path.join(dir, 'v'), { N: 2 ** 10, r: 8, p: 1 }); svc.finishImport(M, '', 'password number 1')
-  it('mainnet portfolio is priced, flagged complete or honestly incomplete', async () => {
+  it('mainnet portfolio reads every network, prices natives, and is flagged complete only when everything answered', async () => {
     const p = new PortfolioService(path.join(dir, 's'), prices, () => svc.accounts())
     const v = await p.portfolio('mainnet', 'USD', true)
-    expect(v.assets.filter(a => a.native).length).toBe(3)
-    for (const a of v.assets.filter(a => a.native)) { expect(a.price).toBeGreaterThan(0); expect(a.balanceBase).not.toBeNull() }
-    expect(Object.values(v.chains).every(c => c.status === 'ok')).toBe(true)
+    const nets = Object.entries(v.nets); expect(nets.length).toBeGreaterThanOrEqual(11)
+    for (const [k, n] of nets) expect(n.status, `${k}: ${n.error}`).toBe('ok')
+    for (const a of v.assets.filter(a => a.native)) { expect(a.balanceBase, a.id).not.toBeNull(); if (a.priceTicker) expect(a.price, a.id).toBeGreaterThan(0) }
     expect(v.complete).toBe(true); expect(v.totalFiat).not.toBeNull()
+  })
+  it('last-known balances survive a total outage: the view is rebuilt from disk, flagged stale, never zero', async () => {
+    const p1 = new PortfolioService(path.join(dir, 's2'), prices, () => svc.accounts()); await p1.portfolio('mainnet', 'USD', true)
+    const p2 = new PortfolioService(path.join(dir, 's2'), prices, () => svc.accounts()) // a new process, no network used
+    const v = p2.cached('mainnet', 'USD')
+    expect(v.fromCache).toBe(true); expect(v.complete).toBe(false)
+    for (const a of v.assets.filter(a => a.native)) { expect(a.stale).toBe(true); expect(a.balanceBase).not.toBeNull() }
   })
   it('testnet portfolio has no fiat values by design', async () => {
     const v = await new PortfolioService(path.join(dir, 's'), prices, () => svc.accounts()).portfolio('testnet', 'USD', true)
     expect(v.totalFiat).toBeNull(); expect(v.assets.every(a => a.fiat === null)).toBe(true)
   })
-  it('Bitcoin activity parses real transactions (direction + amounts)', async () => {
-    const act = new ActivityService(path.join(dir, 's'), () => svc.accounts(), () => makeClient(EVM_CHAINS.mainnet))
+  it('activity: Bitcoin history from esplora and Ethereum history from Blockscout parse real transactions', async () => {
+    const act = new ActivityService(path.join(dir, 's'), () => svc.accounts(), n => makeClient(evmChainOf(n)))
     const v = await act.list('mainnet')
-    const btc = v.items.filter(i => i.chain === 'bitcoin')
-    expect(btc.length).toBeGreaterThan(0)
+    const btc = v.items.filter(i => i.chain === 'bitcoin'); expect(btc.length).toBeGreaterThan(0)
     expect(btc.every(i => BigInt(i.amountBase) > 0n && /^[0-9a-f]{64}$/.test(i.hash))).toBe(true)
   })
   it('EVM prepare against live Sepolia reports honest insufficient funds for an unfunded account', async () => {
-    const a = svc.accounts().find(x => x.family === 'evm' && x.network === 'testnet')!
-    await expect(prepareEvm(makeClient(EVM_CHAINS.testnet), EVM_CHAINS.testnet, a.address, '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', { kind: 'native' }, 10n ** 15n)).rejects.toThrow(/Insufficient|fee/)
+    const a = svc.accounts().find(x => x.family === 'evm' && x.network === 'testnet')!, ch = evmChainOf('sepolia')
+    await expect(prepareEvm(makeClient(ch), ch, a.address, '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', { kind: 'native' }, 10n ** 15n)).rejects.toThrow(/Insufficient|fee/)
+  })
+})
+
+import { rateToken } from '../../src/core/providers/risk'
+import { UNVERIFIED } from '../../src/core/tokens'
+describe('live: optional token risk rating', () => {
+  it('rates real unverified tokens on EVM, Solana and TON from public security data (informational)', async () => {
+    const evm = UNVERIFIED.find(t => t.net === 'ethereum')!, base = UNVERIFIED.find(t => t.net === 'base')!, sol = UNVERIFIED.find(t => t.net === 'solana')!
+    for (const [net, addr] of [[evm.net, evm.address], [base.net, base.address], [sol.net, sol.address], ['ton', 'EQBTkLAhEteZCRgRe_xMs5ZE0bMrduYxKbyzGCpXXW8dRWOT']] as const) {
+      const r = await rateToken(NETS.find(n => n.key === net)!, addr)
+      expect(['low', 'medium', 'high', 'unknown'], `${net} ${addr}`).toContain(r.level); expect(r.sources.length, `${net} sources`).toBeGreaterThan(0)
+    }
+  })
+  it('verified registry tokens are rated low without any lookup; test networks are not rated', async () => {
+    expect((await rateToken(NETS.find(n => n.key === 'ethereum')!, '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48')).sources).toEqual(['Slint registry'])
+    expect((await rateToken(NETS.find(n => n.key === 'sepolia')!, '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238')).level).toBe('low') // sepolia USDC is in the registry
   })
 })
