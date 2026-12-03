@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Channel } from '../main/ipc'
 import type { UpdateState } from '../main/updater'
-import type { ActivityView, Currency, Env, HistoryView, PortfolioView, SendReview, SwapReview, SwapStatus, SwapToken } from '../shared/types'
+import type { ActivityView, Currency, Env, HeldSend, HistoryView, PortfolioView, SecuritySettings, SendReview, SwapReview, SwapStatus, SwapToken } from '../shared/types'
 export interface IncomingEvent { risk?: RiskRating; assetId: string; network: string; networkLabel: string; symbol: string; name: string; amount: string; unverified: boolean; title: string; body: string }
 export interface RiskRating { level: 'low' | 'medium' | 'high' | 'unknown'; reasons: string[]; good: string[]; sources: string[]; checkedAt: number }
 export interface Profile { name: string; avatar: { kind: 'preset'; id: string } | { kind: 'image'; dataUrl: string } }
@@ -98,12 +98,20 @@ const api = {
   dappApprove: (id: string, o?: { accountId?: string; env?: string }) => call('dappApprove', id, o),
   dappReject: (id: string) => call('dappReject', id),
   showExtensionFolder: () => call('showExtensionFolder'),
+  securityGet: () => call<SecuritySettings>('securityGet'),
+  securitySet: (s: SecuritySettings, password?: string) => call<SecuritySettings>('securitySet', s, password),
+  heldList: () => call<HeldSend[]>('heldList'),
+  heldCancel: (id: string) => call<HeldSend[]>('heldCancel', id),
+  panicGet: () => call<{ key: string | null }>('panicGet'),
+  panicSet: (key: string) => call<{ key: string | null }>('panicSet', key),
+  panicNow: () => call('panicNow'),
   winMinimize: () => call('winMinimize'),
   winToggleMaximize: () => call<boolean>('winToggleMaximize'),
   winClose: () => call('winClose'),
   openExplorer: (url: string) => call('openExplorer', url),
   onIncoming: (cb: (e: IncomingEvent) => void) => { const h = (_e: unknown, p: IncomingEvent) => cb(p); ipcRenderer.on('slint:incoming', h); return () => { ipcRenderer.removeListener('slint:incoming', h) } },
   onDapp: (cb: () => void) => { const h = () => cb(); ipcRenderer.on('slint:dapp', h); return () => { ipcRenderer.removeListener('slint:dapp', h) } },
+  onHeld: (cb: () => void) => { const h = () => cb(); ipcRenderer.on('slint:held', h); return () => { ipcRenderer.removeListener('slint:held', h) } },
   onLocked: (cb: () => void) => { const h = () => cb(); ipcRenderer.on('slint:locked', h); return () => { ipcRenderer.removeListener('slint:locked', h) } },
   onMaximized: (cb: (m: boolean) => void) => { const h = (_e: unknown, m: boolean) => cb(m); ipcRenderer.on('slint:maximized', h); return () => { ipcRenderer.removeListener('slint:maximized', h) } }
 }

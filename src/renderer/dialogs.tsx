@@ -5,6 +5,7 @@ import type { AssetView, Env, SendReview } from '../shared/types'
 import { fmtUnits } from '../shared/format'
 import { parseUnits } from '../core/amounts'
 import { wrongNetworkMessage } from '../core/address'
+import { checkRecipient, guardWarnings } from '../core/guard'
 import { Dialog } from './components/Dialog'
 import { NetworkPicker } from './components/NetworkPicker'
 import { CopyButton, Field, Switch } from './components/ui'
@@ -58,17 +59,20 @@ export function SendDialog({ accounts, assets, env, initial, prefillTo, mode = '
   const [amount, setAmount] = useState(''); const [max, setMax] = useState(mode === 'move')
   const [step, setStep] = useState<SendStep>('form'); const [review, setReview] = useState<SendReview | null>(null)
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [result, setResult] = useState<{ hash: string; explorerUrl: string } | null>(null)
+  const [ack, setAck] = useState(false)
   const [left, setLeft] = useState(0); const [speed, setSpeed] = useState<'slow' | 'normal' | 'fast'>('normal'); const [memo, setMemo] = useState('')
   useEffect(() => { if (!review) return; const t = setInterval(() => setLeft(Math.max(0, Math.round((review.expiresAt - Date.now()) / 1000))), 500); return () => clearInterval(t) }, [review])
   useEffect(() => () => { if (review && step === 'review') void window.slint.cancelSend(review.id).catch(() => {}) }, [review, step])
   if (preview) return <Dialog title="Send" onClose={onClose}><div className="notice">This is preview data, not a wallet. Open a real wallet to send.</div></Dialog>
-  const utxo = asset?.chain === 'bitcoin' || asset?.chain === 'litecoin'; const isTon = asset?.chain === 'ton'
+  const utxo = asset?.chain === 'bitcoin' || asset?.chain === 'litecoin'; const evm = asset?.chain === 'evm'; const isTon = asset?.chain === 'ton'
   const wrong = asset && to.trim() ? wrongNetworkMessage(to, asset.chain, env) : null
+  // Instant check while typing or pasting, against what this window knows (your accounts and address book). The review repeats it with your sent history too.
+  const live = asset && to.trim() && !wrong ? checkRecipient(to, { own: accounts.filter(a => a.family === asset.chain && a.network === env).map(a => a.address), contacts: book.filter(c => c.family === asset.chain && c.network === env).map(c => c.address), sent: [] }) : null
   const amtOk = max || (() => { try { return parseUnits(amount, asset?.decimals ?? 18) > 0n } catch { return false } })()
   const prepare = async () => {
     if (!acct || !asset) return
     setBusy(true); setErr('')
-    try { const r = await window.slint.prepareSend({ accountId: acct.id, assetId: asset.id, to, amount: max ? 'max' : amount, ...(utxo ? { speed } : {}), ...(isTon && memo.trim() ? { memo: memo.trim() } : {}) }); setReview(r); setLeft(Math.round((r.expiresAt - Date.now()) / 1000)); setStep('review') }
+    try { const r = await window.slint.prepareSend({ accountId: acct.id, assetId: asset.id, to, amount: max ? 'max' : amount, ...(utxo || evm ? { speed } : {}), ...(isTon && memo.trim() ? { memo: memo.trim() } : {}) }); setReview(r); setAck(false); setLeft(Math.round((r.expiresAt - Date.now()) / 1000)); setStep('review') }
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const confirm = async () => {
@@ -82,7 +86,7 @@ export function SendDialog({ accounts, assets, env, initial, prefillTo, mode = '
     ? <><button className="ghost-btn" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy || !acct || !to.trim() || !amtOk || !!wrong} onClick={prepare}>{busy ? 'Preparing…' : 'Review'}</button></>
     : step === 'review' && review
       ? <><button className="ghost-btn" onClick={() => { void window.slint.cancelSend(review.id).catch(() => {}); setReview(null); setStep('form') }}>Back</button>
-        <button className="btn-primary" disabled={busy || left === 0 || review.simulation.status === 'reverted'} onClick={confirm}>{busy ? 'Signing…' : left === 0 ? 'Expired' : 'Confirm and send'}</button></>
+        <button className="btn-primary" disabled={busy || left === 0 || review.simulation.status === 'reverted' || (!!review.guard?.lookalikeOf && !ack)} onClick={confirm}>{busy ? 'Signing…' : left === 0 ? 'Expired' : 'Confirm and send'}</button></>
       : <button className="btn-primary" onClick={onClose}>Done</button>
   return (
     <Dialog title={title} onClose={onClose} footer={footer} wide>
@@ -96,10 +100,12 @@ export function SendDialog({ accounts, assets, env, initial, prefillTo, mode = '
               : <><Field label="Recipient address" hint={asset ? `Must be an address on ${asset.chainLabel}` : undefined}><input data-autofocus value={to} onChange={e => setTo(e.target.value)} spellCheck={false} autoComplete="off" placeholder="Paste the full address"/></Field>
                 {asset && book.filter(c => c.family === asset.chain && c.network === env).length > 0 && <Field label="Or choose from your address book"><select value="" onChange={e => e.target.value && setTo(e.target.value)}><option value="">Address book…</option>{book.filter(c => c.family === asset.chain && c.network === env).map(c => <option key={c.id} value={c.address}>{c.name} · {c.address.slice(0, 10)}…{c.address.slice(-6)}</option>)}</select></Field>}</>}
             {wrong && <div className="notice warn" role="alert">{wrong}</div>}
+            {live?.lookalikeOf && <div className="err" role="alert"><b>Possible address-poisoning scam.</b> {guardWarnings(live)[0]}</div>}
             <Field label={`Amount (${asset?.symbol})`}>
               <div className="row"><input style={{ flex: 1 }} inputMode="decimal" value={max ? 'Maximum available' : amount} disabled={max} onChange={e => setAmount(e.target.value)} placeholder="0.0"/>{mode !== 'move' && <button className="ghost-btn" onClick={() => setMax(m => !m)} aria-pressed={max}>{max ? 'Enter amount' : 'Send max'}</button>}</div>
             </Field>
             {utxo && <Field label="Network fee speed" hint="Higher speed costs more and confirms sooner. You see the exact fee before confirming."><select value={speed} onChange={e => setSpeed(e.target.value as 'slow' | 'normal' | 'fast')}><option value="slow">Slow (about 2 hours)</option><option value="normal">Normal (about 30 minutes)</option><option value="fast">Fast (next block)</option></select></Field>}
+            {evm && <Field label="Network fee speed" hint="Fast bids a higher tip so the transaction is picked up sooner; slow bids less and may wait. The review shows the most it can cost."><select value={speed} onChange={e => setSpeed(e.target.value as 'slow' | 'normal' | 'fast')}><option value="slow">Slow (cheaper, may take minutes)</option><option value="normal">Normal</option><option value="fast">Fast (higher tip, usually next block)</option></select></Field>}
             {isTon && <Field label="Comment (optional)" hint="Public on-chain. Exchanges often need a memo here; double-check what they ask for."><input value={memo} maxLength={120} onChange={e => setMemo(e.target.value)} placeholder="Optional comment"/></Field>}
             {asset?.balanceBase != null && <small className="muted">Available: {fmtUnits(asset.balanceBase, asset.decimals, Math.min(asset.decimals, 8))} {asset.symbol} on {asset.chainLabel}</small>}
           </>}
@@ -117,7 +123,9 @@ export function SendDialog({ accounts, assets, env, initial, prefillTo, mode = '
           {review.remaining && <div><dt>Remaining after</dt><dd>{fmtUnits(review.remaining.amountBase, review.remaining.decimals, Math.min(review.remaining.decimals, 8))} {review.remaining.symbol}</dd></div>}
           {review.lines.map((l, i) => <div key={'l' + i}><dt>{l.label}</dt><dd className={l.mono ? 'mono' : undefined}>{l.value}</dd></div>)}
         </dl>
-        {review.warnings.map((w, i) => <div key={i} className="notice warn">{w}</div>)}
+        {review.released && <div className="notice">This send was on hold because of your spending limit and has now been released. Confirm to send it.</div>}
+        {review.warnings.map((w, i) => <div key={i} className={review.guard?.lookalikeOf && i === review.warnings.length - 1 ? 'err' : 'notice warn'}>{w}</div>)}
+        {review.guard?.lookalikeOf && <label className="row" style={{ gap: 8, marginTop: 8 }}><input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)}/> I compared the full address with {review.guard.lookalikeOf} and this is the one I mean.</label>}
         {review.simulation.status === 'ok' && <div className="notice">The network dry-run succeeded. This is not a safety guarantee about the recipient.</div>}
         {review.simulation.status === 'unavailable' && <div className="notice warn">Simulation unavailable ({review.simulation.reason}). That does not mean this transaction is safe.</div>}
         {review.simulation.status === 'reverted' && <div className="notice warn">The network predicts this transaction would fail: {review.simulation.reason}. Sending is blocked.</div>}

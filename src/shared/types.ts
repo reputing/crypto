@@ -83,6 +83,20 @@ export interface SendReview {
   warnings: string[]
   simulation: { status: 'ok' | 'reverted' | 'unavailable' | 'none'; reason?: string }
   chainId?: number; nonce?: number
+  /** Address-poisoning guard: set when the recipient imitates an address you trust. The dialog makes the user acknowledge it. */
+  guard?: { lookalikeOf: string | null; firstTime: boolean; known: 'own' | 'contact' | 'sent' | null }
+  /** Set when the send is above the spending limit and has been released after its waiting period. */
+  released?: boolean
+}
+
+// ---- security (spending limits, time delay)
+export interface SecuritySettings { sendLimit: { enabled: boolean; usd: number; delayMinutes: number } }
+export const DEFAULT_SECURITY: SecuritySettings = { sendLimit: { enabled: false, usd: 1000, delayMinutes: 30 } }
+export interface HeldSend {
+  id: string; createdAt: number; releaseAt: number; expiresAt: number
+  accountId: string; assetId: string; to: string; amount: string; speed?: 'slow' | 'normal' | 'fast'; memo?: string
+  /** What the user asked for, as text, so the list reads well after a restart. */
+  label: string; usd: number | null
 }
 
 // ---- swap

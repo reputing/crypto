@@ -147,6 +147,20 @@ export class PortfolioService {
       priceSource: qs[0]?.source ?? null, priceAt: qs.length ? Math.max(...qs.map(q => q.at)) : null, nets, offline: Object.keys(nets).length > 0 && !anyOk && !anyData ? true : Object.values(nets).every(n => n.status !== 'ok') && Object.keys(nets).length > 0, fromCache }
   }
 
+  /**
+   * USD value of an amount, for the spending limit. Asks the price provider for a fresh quote (falls back to the last one
+   * seen). null = cannot be priced: unverified tokens are never priced, and the limit treats null as "above the limit".
+   */
+  async usdValue(net: string, contract: string | undefined, amountBase: string, decimals: number): Promise<number | null> {
+    const n = NETS.find(x => x.key === net); if (!n || n.env !== 'mainnet') return 0
+    const cc = contract ? findToken(net, contract)?.verified ? findToken(net, contract)?.cc : undefined : n.native.cc
+    if (!cc) return null
+    let q = this.quotes.get(`${cc}/USD`)
+    try { const r = await this.prices.quotes([cc], 'USD'); const f = r.quotes[cc]; if (f) { q = f; this.quotes.set(`${cc}/USD`, f) } } catch { /* use the last quote */ }
+    if (!q || this.now() - q.at > 60 * 60_000) return null
+    return Number(formatUnits(BigInt(amountBase), decimals)) * q.price
+  }
+
   /** Instant view from disk (no network). Used at startup so balances show immediately, flagged as last known. */
   cached(env: Env, currency: Currency): PortfolioView { const v = this.assemble(env, currency, true); for (const a of v.assets) { a.stale = true } for (const n of Object.values(v.nets)) if (n.status === 'ok') n.status = 'stale'; v.complete = false; return v }
 

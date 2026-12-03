@@ -69,7 +69,7 @@ export async function prepEvm(c: Ctx, p: PrepareParams, acct: AccountMeta, n: Ne
   const symbol = asset.kind === 'native' ? chain.symbol : asset.symbol
   const client = c.clientFor(n.key)
   const amount = p.amount === 'max' ? 'max' as const : parseUnits(p.amount, decimals)
-  const prep = await prepareEvm(client, chain, acct.address, p.to, asset, amount)
+  const prep = await prepareEvm(client, chain, acct.address, p.to, asset, amount, p.speed ?? 'normal')
   let remaining: bigint
   if (asset.kind === 'native') remaining = prep.nativeBalance - prep.amountBase - prep.maxFeeWei
   else remaining = ((await client.readContract({ address: asset.contract as Hex, abi: BAL, functionName: 'balanceOf', args: [getAddress(acct.address)] })) as bigint) - prep.amountBase
@@ -80,7 +80,7 @@ export async function prepEvm(c: Ctx, p: PrepareParams, acct: AccountMeta, n: Ne
     ...base(n, acct), to: getAddress(p.to.trim()), symbol, contract: asset.kind === 'erc20' ? asset.contract : undefined, amountBase: prep.amountBase.toString(), decimals,
     fees: [{ label: 'Network fee (max)', amountBase: prep.maxFeeWei.toString(), decimals: 18, symbol: chain.symbol, note: `${tx.gas} gas × up to ${gwei} gwei` }],
     remaining: { amountBase: remaining.toString(), decimals, symbol },
-    lines: [{ label: 'Nonce', value: String(tx.nonce) }], warnings: [] as string[], simulation: prep.simulation, chainId: chain.chainId, nonce: tx.nonce
+    lines: [{ label: 'Nonce', value: String(tx.nonce) }, { label: 'Fee speed', value: p.speed ?? 'normal' }], warnings: [] as string[], simulation: prep.simulation, chainId: chain.chainId, nonce: tx.nonce
   }
   return {
     review,

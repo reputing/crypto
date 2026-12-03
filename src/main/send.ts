@@ -6,10 +6,12 @@ import { utxoKey } from '../core/wallet'
 import type { EvmClient } from '../core/chains/evm'
 import type { WalletService } from './service'
 import type { ActivityService } from './activity'
+import type { SendGate } from './limits'
+import { checkRecipient, guardWarnings, type TrustedSets } from '../core/guard'
 import { Rejected, prepReplace, prepEvm, prepSolana, prepTon, prepUtxo, realPorts, type Ctx, type Ports, type PrepareParams, type PreparedTx, type TokenRef } from './send-adapters'
 
 const REVIEW_TTL = 2 * 60_000
-interface Stored { review: SendReview; prepared: PreparedTx; accountId: string; net: string; state: 'ready' | 'submitting' | 'done' | 'invalid' }
+interface Stored { review: SendReview; prepared: PreparedTx; accountId: string; net: string; state: 'ready' | 'submitting' | 'done' | 'invalid'; holdId?: string }
 export type { PrepareParams }
 
 /**
@@ -21,8 +23,16 @@ export class SendService {
   constructor(
     private svc: WalletService, private activity: ActivityService, private clientFor: (net: string) => EvmClient,
     private customTokens: () => { net: string; address: string; symbol: string; decimals: number }[] = () => [],
-    private now = () => Date.now(), private ports: Ports = realPorts
+    private now = () => Date.now(), private ports: Ports = realPorts, private gate: SendGate | null = null
   ) {}
+
+  /** Addresses the user vouched for or already paid. Incoming senders are deliberately not included (that is where poisoned addresses come from). */
+  private trusted(family: string, env: string): TrustedSets {
+    const own = this.svc.accounts().filter(a => a.family === family && a.network === env).map(a => a.address)
+    const contacts = this.svc.contacts().filter(c => c.family === family && c.network === env).map(c => c.address)
+    const sent = this.activity.localTxs().filter(t => t.chain === family && t.env === env && t.to).map(t => t.to as string)
+    return { own, contacts, sent }
+  }
 
   invalidateAll() { for (const r of this.reviews.values()) if (r.state === 'ready') r.state = 'invalid'; this.reviews.clear() }
 
@@ -52,7 +62,11 @@ export class SendService {
       : n.family === 'solana' ? await prepSolana(ctx, p, acct, n, token)
       : await prepTon(ctx, p, acct, n, token)
     const review: SendReview = { ...prepared.review, id: randomUUID(), expiresAt: this.now() + REVIEW_TTL }
-    this.reviews.set(review.id, { review, prepared, accountId: acct.id, net: n.key, state: 'ready' })
+    const guard = checkRecipient(review.to, this.trusted(n.family, n.env)); review.guard = guard; review.warnings = [...review.warnings, ...guardWarnings(guard)]
+    // Spending limit: may throw HeldError (nothing is stored then). Moves between your own accounts are exempt.
+    const held = this.gate && guard.known !== 'own' ? await this.gate.check(p, review) : {}
+    if (held.requestId) review.released = true
+    this.reviews.set(review.id, { review, prepared, accountId: acct.id, net: n.key, state: 'ready', holdId: held.requestId })
     return review
   }
 
@@ -88,13 +102,13 @@ export class SendService {
         let s: string = 'notfound'
         try { s = await signed.lookup() } catch { /* provider still down */ }
         if (s === 'notfound') {
-          this.activity.setStatus(signed.hash, 'unknown'); r.state = 'done'
+          this.activity.setStatus(signed.hash, 'unknown'); r.state = 'done'; this.gate?.consume(r.holdId)
           throw new Error(`Broadcast result is unknown (${(e as Error).message.split('\n')[0]}). ID ${signed.hash}. Slint will check it automatically; do not resend until it resolves.`)
         }
         // found on chain or in the mempool: it did go out
       }
       signed.afterSent?.()
-      r.state = 'done'
+      r.state = 'done'; this.gate?.consume(r.holdId)
       return { hash: signed.hash, explorerUrl: txUrl(NET_BY_KEY[r.net], signed.hash) }
     } catch (e) { if (r.state === 'submitting') r.state = 'invalid'; throw e }
     finally { if ((r.state as string) !== 'ready') this.reviews.delete(id) }

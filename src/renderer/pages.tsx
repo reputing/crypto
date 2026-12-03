@@ -9,6 +9,7 @@ import { CopyButton, Field, PageHead, Segmented, Switch } from './components/ui'
 import { amountText, fmtWhen, HIDDEN, TxRow } from './Portfolio'
 import { FAMILY_LABEL, netLabel, type Acct } from './types'
 import { ReplaceDialog } from './dialogs'
+import { HeldSendsCard, PanicCard, SendLimitCard } from './securityui'
 import { BackgroundCard, BackupCard, NetworksCard, ProfileCard, TonImportCard, UpdatesCard, PrivateKeyImportCard } from './settingsui'
 
 type Load<T> = { data: T | null; error: string | null; loading: boolean }
@@ -101,6 +102,9 @@ export function SecurityPage({ preview, setAccts, onLock, riskOn, setRiskOn }: {
       <div className="sec">Auto-lock</div>
       <div className="row"><Field label="Lock after (minutes of inactivity)"><input type="number" min={1} max={1440} value={idle} onChange={e => setIdle(+e.target.value)} style={{ width: 140 }}/></Field><button className="ghost-btn" style={{ marginTop: 8 }} onClick={() => void run(() => window.slint.setIdleMinutes(idle), 'Auto-lock saved')}>Save</button></div>
       <small className="muted">The wallet also locks when your OS locks the screen or sleeps. The timer runs in the privileged process, not in this window.</small>
+      <SendLimitCard/>
+      <HeldSendsCard/>
+      <PanicCard/>
       <div className="sec">Recovery phrase and password</div>
       <p className="muted" style={{ marginTop: 0 }}>Re-enter your password. A recovery restores accounts derived from the phrase; names, order, watch-only entries and preferences stay on this device.</p>
       <Field label="Current password"><input type="password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password"/></Field>

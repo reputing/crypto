@@ -47,7 +47,21 @@ export function parseRecipient(input: string): `0x${string}` {
   return getAddress(s)
 }
 
-export async function prepareEvm(client: EvmClient, chain: EvmChain, from: string, toInput: string, asset: Asset, amountBase: bigint | 'max'): Promise<Prepared> {
+export type EvmSpeed = 'slow' | 'normal' | 'fast'
+/**
+ * Gas controls. `normal` is the provider's own estimate. `slow` bids less and waits for a quiet block; `fast` bids more
+ * so the transaction is included sooner. The priority fee (the tip) moves more than the cap, and the tip never exceeds the cap.
+ * The reviewed cap is the most the transaction can ever cost, so a speed choice can never surprise the user.
+ */
+export function scaleEvmFees(maxFee: bigint, tip: bigint, speed: EvmSpeed = 'normal'): { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } {
+  const [capN, tipN] = speed === 'slow' ? [85n, 60n] : speed === 'fast' ? [140n, 200n] : [100n, 100n]
+  const cap = (maxFee * capN) / 100n; let t = (tip * tipN) / 100n
+  if (speed === 'fast' && t === 0n && maxFee > 0n) t = maxFee / 10n // chains that report no tip still need something to rank above
+  if (t > cap) t = cap
+  return { maxFeePerGas: cap, maxPriorityFeePerGas: t }
+}
+
+export async function prepareEvm(client: EvmClient, chain: EvmChain, from: string, toInput: string, asset: Asset, amountBase: bigint | 'max', speed: EvmSpeed = 'normal'): Promise<Prepared> {
   const to = parseRecipient(toInput)
   const fromAddr = getAddress(from)
   const [balance, nonce, fees] = await Promise.all([
@@ -55,9 +69,9 @@ export async function prepareEvm(client: EvmClient, chain: EvmChain, from: strin
     client.getTransactionCount({ address: fromAddr, blockTag: 'pending' }),
     client.estimateFeesPerGas()
   ])
-  const maxFeePerGas = fees.maxFeePerGas ?? (fees as any).gasPrice
-  const maxPriorityFeePerGas = fees.maxPriorityFeePerGas ?? 0n
-  if (!maxFeePerGas) throw new Error('Fee estimate unavailable')
+  const rawMax = fees.maxFeePerGas ?? (fees as any).gasPrice
+  if (!rawMax) throw new Error('Fee estimate unavailable')
+  const { maxFeePerGas, maxPriorityFeePerGas } = scaleEvmFees(rawMax, fees.maxPriorityFeePerGas ?? 0n, speed)
   let amount: bigint
   if (amountBase === 'max') {
     if (asset.kind === 'erc20') amount = (await client.readContract({ address: asset.contract as Hex, abi: ERC20, functionName: 'balanceOf', args: [fromAddr] })) as bigint

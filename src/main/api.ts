@@ -11,6 +11,7 @@ import type { TradeService } from './trades'
 import type { DappService } from './dapp'
 import type { Bridge } from './bridge'
 import type { RiskService } from './risk'
+import type { PanicService } from './panic'
 import { buildExtraApi, type FilesPort } from './extra-api'
 import { validateAddress } from '../core/address'
 import { NETS } from '../core/networks'
@@ -22,7 +23,7 @@ const Str = (max = 200) => z.string().max(max)
 
 export interface ApiDeps {
   svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapFacade; updater: UpdaterService; trades: TradeService; version: string; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
-  files: FilesPort; applyRpc: () => void; risk: RiskService
+  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService
   win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void
 }
 type Handler = (...a: unknown[]) => unknown | Promise<unknown>
@@ -82,6 +83,13 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     dappPending: w(none, () => { svc.accounts(); return d.dapp.pendingViews() }),
     dappApprove: w(z.tuple([Str(64), z.object({ accountId: Str(64).optional(), env: Env.optional() }).optional()]), async ([id, o]) => { svc.accounts(); await d.dapp.approve(id, o); return true }),
     dappReject: w(z.tuple([Str(64)]), ([id]) => { d.dapp.rejectPending(id) }),
+    securityGet: w(none, () => ({ ...svc.security(), preview: false })),
+    securitySet: w(z.tuple([z.object({ sendLimit: z.object({ enabled: z.boolean(), usd: z.number(), delayMinutes: z.number() }) }), Str(256).optional()]), ([s, pw]) => svc.setSecurity(s, pw)),
+    heldList: w(none, () => svc.held()),
+    heldCancel: w(z.tuple([Str(64)]), ([id]) => svc.removeHeld(id)),
+    panicGet: w(none, () => ({ key: d.panic.accelerator })),
+    panicSet: w(z.tuple([Str(40)]), ([k]) => { d.panic.setKey(k); return { key: d.panic.accelerator } }),
+    panicNow: w(none, () => { d.panic.trigger() }),
     showExtensionFolder: () => { d.showItem(d.extensionDir) },
     winMinimize: () => { d.win()?.minimize() },
     winToggleMaximize: () => { const x = d.win(); if (!x) return false; if (x.isMaximized()) x.unmaximize(); else x.maximize(); return x.isMaximized() },

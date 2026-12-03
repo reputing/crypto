@@ -11,6 +11,7 @@ import { VaultStore } from '../core/vaultStore'
 import { VaultError } from '../core/vault'
 import { deriveAccount, derivePrivateKey, isValidMnemonic, newMnemonic, normalizeMnemonic, seedFrom, tonAddress, tonKeyPair, utxoKey, utxoNetwork, type ChainFamily, type Network, type TonVariant } from '../core/wallet'
 import { NET_BY_KEY } from '../core/networks'
+import { DEFAULT_SECURITY, type HeldSend, type SecuritySettings } from '../shared/types'
 
 export interface AccountMeta {
   id: string; name: string; family: ChainFamily; network: Network
@@ -24,6 +25,7 @@ export interface CustomToken { net: string; address: string; symbol: string; nam
 interface VaultPayload {
   schema: 2; vaultId: string; vaultName: string; mnemonic: string; passphrase: string
   accounts: AccountMeta[]; imports: ImportedSecret[]; profile: Profile; contacts: Contact[]; customTokens: CustomToken[]; rpc: Record<string, string>
+  security?: SecuritySettings; held?: HeldSend[]
 }
 
 const MIN_PW = 10
@@ -98,7 +100,7 @@ export class WalletService {
   }
   /** Brings vaults created by older versions up to date (new chains, new fields) without touching existing accounts. */
   private normalize(p: VaultPayload, seed: Uint8Array): VaultPayload {
-    p.schema = 2; p.imports ??= []; p.contacts ??= []; p.customTokens ??= []; p.rpc ??= {}
+    p.schema = 2; p.imports ??= []; p.contacts ??= []; p.customTokens ??= []; p.rpc ??= {}; p.held ??= []
     p.profile ??= { name: '', avatar: { kind: 'preset', id: 'cat' } }
     for (const f of ALL_FAMILIES) for (const n of ['mainnet', 'testnet'] as Network[])
       if (!p.accounts.some(a => a.family === f && a.network === n && a.kind === 'hd')) p.accounts.push(this.mkAccount(seed, f, n, 0, acctName(f, n, 0)))
@@ -261,4 +263,20 @@ export class WalletService {
     this.save(); return this.accounts()
   }
   vaultId() { return this.need().payload.vaultId }
+
+  // ---- security: spending limit + time delay. Lives inside the encrypted vault so it cannot be edited from outside the app.
+  security(): SecuritySettings { const s = this.need().payload.security; return { sendLimit: { ...DEFAULT_SECURITY.sendLimit, ...(s?.sendLimit ?? {}) } } }
+  /** Making the limit weaker (off, higher, shorter delay) needs the password again, so a walk-up on an unlocked screen cannot lift it. */
+  setSecurity(next: SecuritySettings, password?: string) {
+    const s = this.need(); const cur = this.security().sendLimit; const n = next.sendLimit
+    if (!(n.usd >= 1 && n.usd <= 10_000_000)) throw new Error('The limit must be between $1 and $10,000,000')
+    if (!(Number.isInteger(n.delayMinutes) && n.delayMinutes >= 1 && n.delayMinutes <= 7 * 24 * 60)) throw new Error('The delay must be between 1 minute and 7 days')
+    const weaker = cur.enabled && (!n.enabled || n.usd > cur.usd || n.delayMinutes < cur.delayMinutes)
+    if (weaker) { if (!password) throw new Error('Enter your password to lower this protection'); this.store.unlock<VaultPayload>(password) }
+    s.payload.security = { sendLimit: { enabled: !!n.enabled, usd: n.usd, delayMinutes: n.delayMinutes } }; this.save(); return this.security()
+  }
+  /** Sends waiting out their delay. Expired ones are dropped on read. */
+  held(now = Date.now()): HeldSend[] { const s = this.need(); const live = (s.payload.held ?? []).filter(h => h.expiresAt > now); if (live.length !== (s.payload.held ?? []).length) { s.payload.held = live; this.save() } return live.map(h => ({ ...h })) }
+  addHeld(h: HeldSend) { const s = this.need(); s.payload.held = [...(s.payload.held ?? []), h].slice(-50); this.save() }
+  removeHeld(id: string) { const s = this.need(); const before = s.payload.held ?? []; s.payload.held = before.filter(h => h.id !== id); if (s.payload.held.length !== before.length) this.save(); return s.payload.held.map(h => ({ ...h })) }
 }
