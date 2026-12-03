@@ -178,3 +178,11 @@ describe('live: Jupiter builds a transaction that passes Slint verification (not
     }
   }, 60_000)
 })
+
+describe('live: name lookups', () => {
+  it('resolves an ENS name and a TON DNS name to valid addresses', async () => {
+    const { resolveName } = await import('../../src/core/providers/names')
+    expect((await resolveName('vitalik.eth')).address.toLowerCase()).toBe('0xd8da6bf26964af9d7eed9e03e53415d37aa96045')
+    expect((await resolveName('foundation.ton')).address).toMatch(/^UQ/)
+  }, 40_000)
+})

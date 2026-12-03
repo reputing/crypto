@@ -60,6 +60,13 @@ export function SendDialog({ accounts, assets, env, initial, prefillTo, mode = '
   const [step, setStep] = useState<SendStep>('form'); const [review, setReview] = useState<SendReview | null>(null)
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [result, setResult] = useState<{ hash: string; explorerUrl: string } | null>(null)
   const [ack, setAck] = useState(false)
+  // Names (alice.eth, alice.ton, @alice) are looked up in the privileged process. The result is shown in full and only used when you press the button; it never silently replaces what you typed.
+  const [named, setNamed] = useState<{ for: string; address?: string; name?: string; source?: string; error?: string } | null>(null)
+  useEffect(() => {
+    const q = to.trim(); setNamed(null); if (!/^@?[a-z0-9_.-]+\.(eth|ton|t\.me)$|^@[a-z][a-z0-9_]{3,31}$/i.test(q)) return
+    const t = setTimeout(() => { void window.slint.resolveName(q).then(r => setNamed(asset && r.family !== asset.chain ? { for: q, error: `${r.name} is a ${r.family === 'evm' ? 'Ethereum' : 'TON'} name, but you are sending ${asset.symbol} on ${asset.chainLabel}.` } : { for: q, address: r.address, name: r.name, source: r.source })).catch(e => setNamed({ for: q, error: (e as Error).message })) }, 450)
+    return () => clearTimeout(t)
+  }, [to, asset?.chain]) // eslint-disable-line react-hooks/exhaustive-deps
   const [left, setLeft] = useState(0); const [speed, setSpeed] = useState<'slow' | 'normal' | 'fast'>('normal'); const [memo, setMemo] = useState('')
   useEffect(() => { if (!review) return; const t = setInterval(() => setLeft(Math.max(0, Math.round((review.expiresAt - Date.now()) / 1000))), 500); return () => clearInterval(t) }, [review])
   useEffect(() => () => { if (review && step === 'review') void window.slint.cancelSend(review.id).catch(() => {}) }, [review, step])
@@ -97,9 +104,11 @@ export function SendDialog({ accounts, assets, env, initial, prefillTo, mode = '
             {!candidates.length && <div className="notice warn">No signing account on this network (watch-only accounts cannot sign).</div>}
             {mode === 'move'
               ? <Field label="Move to one of your accounts"><select value={to} onChange={e => setTo(e.target.value)}><option value="">Choose an account</option>{own.map(a => <option key={a.id} value={a.address}>{a.name} · {a.address.slice(0, 10)}…{a.address.slice(-6)}</option>)}</select></Field>
-              : <><Field label="Recipient address" hint={asset ? `Must be an address on ${asset.chainLabel}` : undefined}><input data-autofocus value={to} onChange={e => setTo(e.target.value)} spellCheck={false} autoComplete="off" placeholder="Paste the full address"/></Field>
+              : <><Field label="Recipient address" hint={asset ? `Must be an address on ${asset.chainLabel}` : undefined}><input data-autofocus value={to} onChange={e => setTo(e.target.value)} spellCheck={false} autoComplete="off" placeholder="Paste the full address, or a name like alice.eth, alice.ton or @alice"/></Field>
                 {asset && book.filter(c => c.family === asset.chain && c.network === env).length > 0 && <Field label="Or choose from your address book"><select value="" onChange={e => e.target.value && setTo(e.target.value)}><option value="">Address book…</option>{book.filter(c => c.family === asset.chain && c.network === env).map(c => <option key={c.id} value={c.address}>{c.name} · {c.address.slice(0, 10)}…{c.address.slice(-6)}</option>)}</select></Field>}</>}
-            {wrong && <div className="notice warn" role="alert">{wrong}</div>}
+            {named?.address && <div className="notice" role="status"><b>{named.name}</b> points to <span className="mono">{named.address}</span> <small className="muted">({named.source})</small> <button className="linkish" onClick={() => setTo(named.address!)}>Use this address</button><div className="muted">Names can be changed by their owner. Check the address, not just the name.</div></div>}
+            {named?.error && <div className="notice warn" role="alert">{named.error}</div>}
+            {wrong && !named && <div className="notice warn" role="alert">{wrong}</div>}
             {live?.lookalikeOf && <div className="err" role="alert"><b>Possible address-poisoning scam.</b> {guardWarnings(live)[0]}</div>}
             <Field label={`Amount (${asset?.symbol})`}>
               <div className="row"><input style={{ flex: 1 }} inputMode="decimal" value={max ? 'Maximum available' : amount} disabled={max} onChange={e => setAmount(e.target.value)} placeholder="0.0"/>{mode !== 'move' && <button className="ghost-btn" onClick={() => setMax(m => !m)} aria-pressed={max}>{max ? 'Enter amount' : 'Send max'}</button>}</div>

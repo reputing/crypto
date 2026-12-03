@@ -87,6 +87,7 @@ const api = {
   swapCancel: (id: string) => call('swapCancel', id),
   onrampInfo: () => call<{ enabled: boolean }>('onrampInfo'),
   onrampOpen: (id: string, coin: string, side: 'buy' | 'sell') => call('onrampOpen', id, coin, side),
+  resolveName: (name: string) => call<{ input: string; name: string; kind: string; family: string; address: string; source: string }>('resolveName', name),
   earnOptions: () => call<EarnOption[]>('earnOptions'),
   bridgeAssets: () => call<BridgeAsset[]>('bridgeAssets'),
   bridgeQuote: (p: { accountId: string; from: string; to: string; amount: string; recipient?: string; slippageBps?: number }) => call<BridgeReview>('bridgeQuote', p),
