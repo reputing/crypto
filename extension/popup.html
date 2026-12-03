@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Slint</title><link rel="stylesheet" href="popup.css"></head>
+<body><main>
+<header><img src="icons/icon48.png" width="40" height="40" alt=""><div><h1>Slint</h1><p id="sub">Connect websites to your desktop wallet</p></div></header>
+<section id="status" role="status" aria-live="polite"></section>
+<form id="pairForm" hidden>
+  <label for="code">Pairing code</label>
+  <input id="code" autocomplete="off" spellcheck="false" placeholder="slint1.17673.…">
+  <button type="submit" id="pairBtn">Pair with Slint</button>
+  <p class="hint">In the Slint desktop app open <b>Connections</b>, press <b>Create pairing code</b>, then paste it here.</p>
+</form>
+<button id="unpair" class="ghost" hidden>Unpair</button>
+<p class="fine">Keys never enter your browser. Every connection and signature is approved inside the Slint desktop app.</p>
+<p class="err" id="err" role="alert"></p>
+</main><script src="popup.js"></script></body></html>

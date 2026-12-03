@@ -22,6 +22,15 @@ npm run dist           # installers for this OS (AppImage/deb, dmg, nsis)
 Run the e2e suite against a packaged build: `SLINT_BIN=dist/linux-unpacked/slint xvfb-run -a node e2e/app.mjs`.
 `.env.example` lists the (non-secret) development switches. Docs: [architecture + threat model](docs/ARCHITECTURE.md), [recovery](docs/RECOVERY.md), [providers](docs/PROVIDERS.md), [release checklist](docs/RELEASE_CHECKLIST.md).
 
+## Windows installer and browser extension
+```bash
+npm run dist:win     # Slint-Setup-<version>-x64.exe (NSIS), cross-buildable from Linux/macOS, no wine needed
+npm run pack:ext     # dist/slint-extension-<version>.zip
+npm run test:ext     # real Chromium + extension + desktop app end-to-end (needs xvfb)
+```
+* **Installer:** themed NSIS wizard (Slint logo, plum artwork, a "before you install" notice, finish page with *Open Slint* and *Show the browser extension folder*), per-user install with a choice of folder, desktop and Start Menu shortcuts, clean uninstaller that **keeps your vault**. The icon and version info are embedded without wine (`scripts/after-pack.cjs`). **It is unsigned** (SmartScreen will warn) and was cross-built on Linux: its pages could not be run here, so it has *not* been launched on Windows. `.github/workflows/windows.yml` builds and smoke-tests it on a real Windows runner.
+* **Extension:** a Phantom-style provider for Chromium browsers that relays to the desktop wallet; keys never enter the browser. See [docs/EXTENSION.md](docs/EXTENSION.md) for the support matrix and security model.
+
 ## Capability table
 Legend: **L** locally tested (mocked/unit) · **N** tested against real public nodes/APIs (read-only unless stated) · **T** transaction broadcast verified on a testnet · **-** not implemented.
 
@@ -37,8 +46,9 @@ Legend: **L** locally tested (mocked/unit) · **N** tested against real public n
 | Ethereum incoming history | **-** (needs an indexer) | |
 | **Send ETH / ERC-20** (prepare -> frozen review -> single confirm -> sign -> broadcast -> reconcile) | yes | L (24 tests incl. duplicate confirm, expiry, stale nonce, lock, timeout), N (prepare + refusal on live Sepolia); **no real broadcast yet (needs a funded Sepolia account)** |
 | Send Bitcoin / Solana | **-** (dialog says so) | |
-| Dapps (WalletConnect), swap, collectibles, contacts, hardware wallets, biometric unlock, auto-update, signing/notarization | **-** | |
-| Packaging | Linux unpacked build launched and e2e-tested; installers for Windows/macOS not built here | |
+| **Browser extension + dapp connections (EVM)**: connect, switch chain, `personal_sign`, typed data, `eth_sendTransaction`, sessions, disconnect | yes | L (14 tests), real Chromium e2e (16 steps incl. packaged Linux build); **no real broadcast** |
+| WalletConnect, Solana/Bitcoin dapp providers, Firefox/Safari, swap, collectibles, contacts, hardware wallets, biometric unlock, auto-update, code signing/notarization | **-** | |
+| Packaging | Linux unpacked build launched and e2e-tested (incl. extension). Windows NSIS installer built (unsigned, **not run on Windows**). macOS not built | |
 
 ## Design
 Built from the supplied reference at 1164x759: glass panels with a lifted rim that curves into a clasp, a hanging coin-purse charm, a measured balance-history chart, asset and activity rows. Fixture data for the preview reproduces its numbers and dates exactly; it is isolated from real wallets (`SLINT_PREVIEW`). Two themes (Blackberry satin, Cotton candy), an accent colour, glass blur/opacity, corner style, density, text size, motion, chart style, fiat currency, artwork toggles and a re-orderable, auto-hiding sidebar are all configurable on the Customize page.

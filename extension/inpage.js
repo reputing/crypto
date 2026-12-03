@@ -1,0 +1,51 @@
+/* Slint provider (runs in the page's JS world). It holds no secrets: every request is relayed to the
+   Slint desktop app, which decides, asks the user, and signs. EIP-1193 + EIP-6963. */
+(() => {
+  if (window.__slintProvider) return
+  const pending = new Map()
+  let seq = 0
+  const ICON = 'data:image/png;base64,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'
+  class SlintProvider {
+    constructor() { this._ls = {}; this.isSlint = true; this.chainId = null; this.networkVersion = null; this.selectedAddress = null }
+    request(args) {
+      if (!args || typeof args !== 'object' || typeof args.method !== 'string') return Promise.reject(Object.assign(new Error('Invalid request'), { code: -32602 }))
+      return new Promise((resolve, reject) => {
+        const id = 'slint-' + (++seq) + '-' + Math.random().toString(36).slice(2)
+        pending.set(id, { resolve, reject })
+        window.postMessage({ target: 'slint-content', id, method: args.method, params: args.params }, window.location.origin)
+      }).then(r => { if (args.method === 'eth_accounts' || args.method === 'eth_requestAccounts') this.selectedAddress = (r && r[0]) || null; return r })
+    }
+    on(e, f) { (this._ls[e] ||= new Set()).add(f); return this }
+    addListener(e, f) { return this.on(e, f) }
+    once(e, f) { const w = (...a) => { this.removeListener(e, w); f(...a) }; return this.on(e, w) }
+    removeListener(e, f) { this._ls[e]?.delete(f); return this }
+    off(e, f) { return this.removeListener(e, f) }
+    removeAllListeners(e) { if (e) delete this._ls[e]; else this._ls = {}; return this }
+    emit(e, ...a) { (this._ls[e] ? [...this._ls[e]] : []).forEach(f => { try { f(...a) } catch (x) { console.error(x) } }); return !!this._ls[e]?.size }
+    isConnected() { return true }
+    enable() { return this.request({ method: 'eth_requestAccounts' }) }
+    send(m, p) { if (typeof m === 'string') return this.request({ method: m, params: p }); return this.request(m) }
+    sendAsync(payload, cb) { this.request(payload).then(result => cb(null, { id: payload.id, jsonrpc: '2.0', result }), e => cb(e)) }
+  }
+  const provider = new SlintProvider()
+  window.addEventListener('message', ev => {
+    if (ev.source !== window || ev.origin !== window.location.origin) return
+    const d = ev.data
+    if (!d || d.target !== 'slint-inpage') return
+    if (d.evt) {
+      if (d.evt.name === 'chainChanged') { provider.chainId = d.evt.data; provider.networkVersion = String(parseInt(d.evt.data, 16)) }
+      if (d.evt.name === 'accountsChanged') provider.selectedAddress = (d.evt.data && d.evt.data[0]) || null
+      provider.emit(d.evt.name, d.evt.data); return
+    }
+    const p = pending.get(d.id); if (!p) return; pending.delete(d.id)
+    if (d.error) p.reject(Object.assign(new Error(d.error.message), { code: d.error.code })); else p.resolve(d.result)
+  })
+  provider.request({ method: 'eth_chainId' }).then(c => { provider.chainId = c; provider.networkVersion = String(parseInt(c, 16)); provider.emit('connect', { chainId: c }) }).catch(() => {})
+  Object.defineProperty(window, '__slintProvider', { value: true })
+  Object.defineProperty(window, 'slint', { value: Object.freeze({ ethereum: provider }), configurable: true })
+  if (!window.ethereum) Object.defineProperty(window, 'ethereum', { value: provider, configurable: true, writable: true })
+  const info = Object.freeze({ uuid: (crypto.randomUUID && crypto.randomUUID()) || 'slint-wallet', name: 'Slint', icon: ICON, rdns: 'rip.kuro.slint' })
+  const announce = () => window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info, provider }) }))
+  window.addEventListener('eip6963:requestProvider', announce)
+  announce()
+})()

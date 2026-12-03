@@ -1,0 +1,11 @@
+SLINT: BEFORE YOU INSTALL
+
+This is a DEVELOPMENT BUILD.
+
+ - It is not code-signed. Windows SmartScreen may warn you; that is expected for an unsigned build.
+ - It has not had an independent security audit. Do not use it for substantial funds.
+ - Slint is self-custodial. Your recovery phrase is the only way to restore your wallet. Nobody, including the Slint developers, can recover it or reset your password.
+ - Slint contacts public blockchain nodes, block explorers and exchange price feeds to show balances and prices. Those services can see your IP address and the public addresses you query. They never receive your recovery phrase or private keys.
+ - Uninstalling removes the app but keeps your encrypted vault in your user profile.
+
+By clicking "I Agree" you confirm you have read this notice.

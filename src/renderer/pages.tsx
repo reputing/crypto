@@ -191,7 +191,7 @@ export function SecurityPage({ preview, onLock }: { preview: boolean; onLock: ()
 // ------------------------------------------------------------------ Customize
 export function CustomizePage() {
   const { p, set, reset } = usePrefs()
-  const move = (id: string, d: -1 | 1) => { const o = [...p.navOrder]; const i = o.indexOf(id); const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; set({ navOrder: o }) }
+  const move = (id: string, d: -1 | 1) => { const o = [...p.navOrder, ...NAV_ITEMS.map(n => n.id).filter(x => !p.navOrder.includes(x))]; const i = o.indexOf(id); const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; set({ navOrder: o }) }
   const toggleNav = (id: string) => set({ navHidden: p.navHidden.includes(id) ? p.navHidden.filter(x => x !== id) : [...p.navHidden, id] })
   const swatches = useMemo(() => ACCENTS, [])
   return (
@@ -229,10 +229,10 @@ export function CustomizePage() {
           <small className="muted">Auto-hide keeps the portfolio edge-to-edge; touch the left edge or press Ctrl+B.</small></div>
       </div>
       <div className="sec">Sidebar items</div>
-      {p.navOrder.map((id, i) => { const n = NAV_ITEMS.find(x => x.id === id)!; return (
+      {[...p.navOrder, ...NAV_ITEMS.map(n => n.id).filter(id => !p.navOrder.includes(id))].map((id, i, arr) => { const n = NAV_ITEMS.find(x => x.id === id)!; return (
         <div className="list-row" key={id}><b className="grow">{n.label}</b>
           <button className="icon-btn" aria-label={`Move ${n.label} up`} disabled={i === 0} onClick={() => move(id, -1)}><ChevronUp size={17}/></button>
-          <button className="icon-btn" aria-label={`Move ${n.label} down`} disabled={i === p.navOrder.length - 1} onClick={() => move(id, 1)}><ChevronDown size={17}/></button>
+          <button className="icon-btn" aria-label={`Move ${n.label} down`} disabled={i === arr.length - 1} onClick={() => move(id, 1)}><ChevronDown size={17}/></button>
           <Switch label={`Show ${n.label}`} checked={!p.navHidden.includes(id) || id === 'customize'} onChange={() => id !== 'customize' && toggleNav(id)}/></div>) })}
     </div></div>
   )

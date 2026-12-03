@@ -85,7 +85,7 @@ const homeA = tmp('slint-a-'); let phraseA = '', evmA = ''
     phraseA = (await w.locator('[aria-label="Recovery phrase"] span').allInnerTexts()).map(t => t.replace(/^\d+\s*/, '').trim()).join(' ')
     assert.equal(phraseA.split(' ').length, 12)
     await w.getByRole('button', { name: 'I wrote it down' }).click()
-    for (const lab of await w.locator('label.field').allInnerTexts()) { const k = +lab.match(/Word #(\d+)/)[1]; await w.getByLabel(`Word #${k}`).fill(phraseA.split(' ')[k - 1]) }
+    for (const lab of await w.locator('label.field').allInnerTexts()) { const k = +lab.match(/Word #(\d+)/)[1]; await w.getByLabel(`Word #${k}`, { exact: true }).fill(phraseA.split(' ')[k - 1]) }
     await w.getByRole('button', { name: 'Check' }).click()
     await w.getByLabel('Password', { exact: true }).fill('long enough password 1'); await w.getByLabel('Repeat password').fill('long enough password 1')
     await w.getByRole('button', { name: 'Create wallet' }).click(); await w.getByRole('heading', { name: 'Portfolio' }).waitFor()
@@ -96,7 +96,7 @@ const homeA = tmp('slint-a-'); let phraseA = '', evmA = ''
     const r = await w.evaluate(() => ({ req: typeof require, proc: typeof process, ipc: typeof window.ipcRenderer, keys: Object.keys(window.slint) }))
     assert.equal(r.req, 'undefined'); assert.equal(r.proc, 'undefined'); assert.equal(r.ipc, 'undefined')
     assert.ok(!r.keys.some(k => /^(invoke|send|sendSync|on|emit|exec|eval|run|sign|signRaw|signBytes|signMessage|readFile|writeFile|open|shell)$/i.test(k)), r.keys.join())
-    assert.ok(r.keys.every(k => ['appInfo','status','beginCreate','finishCreate','previewImport','finishImport','unlock','lock','accounts','addAccount','rename','reorder','addWatch','reveal','changePassword','setIdleMinutes','portfolio','history','marketHistory','activity','reconcile','prepareSend','confirmSend','cancelSend','winMinimize','winToggleMaximize','winClose','openExplorer','onLocked','onMaximized'].includes(k)), 'unexpected bridge member')
+    assert.ok(r.keys.every(k => ['appInfo','status','beginCreate','finishCreate','previewImport','finishImport','unlock','lock','accounts','addAccount','rename','reorder','addWatch','reveal','changePassword','setIdleMinutes','portfolio','history','marketHistory','activity','reconcile','prepareSend','confirmSend','cancelSend','dappStatus','dappCreatePairing','dappResetPairing','dappSessions','dappDisconnect','dappPending','dappApprove','dappReject','showExtensionFolder','winMinimize','winToggleMaximize','winClose','openExplorer','onLocked','onMaximized','onDapp'].includes(k)), 'unexpected bridge member')
     assert.match(await rejects(w, "window.slint.reveal('wrong password')"), /Wrong password/)
   })
   await step('read evm address then lock via sidebar', async () => {

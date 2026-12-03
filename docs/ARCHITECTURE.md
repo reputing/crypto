@@ -19,6 +19,9 @@
 * **Explorer links** open only for HTTPS hosts on a fixed explorer allow-list.
 * **Preview mode** (`SLINT_PREVIEW`) uses a separate storage dir and every wallet-touching handler throws `PREVIEW_MODE`. The fixture lives in the renderer and is never mixed with wallet state.
 
+## Browser extension bridge
+`src/main/bridge.ts` (loopback WebSocket, extension-Origin check, hashed pairing token, rate limit) -> `src/main/dapp.ts` (sessions, approval queue, request decoding, frozen-payload signing). The extension (`extension/`) is a relay with no keys; the page origin is read by the browser, never trusted from the page. Full model and residual risks: [EXTENSION.md](EXTENSION.md).
+
 ## Vault
 * scrypt (N=2^17, r=8, p=1, 32-byte per-vault salt) -> 32-byte key; XChaCha20-Poly1305 with a fresh 24-byte nonce per write; the header (version + KDF params + salt) is authenticated as associated data. Parameters are bounded on read so a tampered file cannot force absurd work.
 * Atomic write: temp file, fsync, **verify it decrypts**, keep the previous file as `.bak`, rename. A damaged main file falls back to the backup; a read error never creates an empty wallet. "Forgot password" recovers into a *new* vault and moves the old files aside (`*.replaced-<time>`), never deleting them.

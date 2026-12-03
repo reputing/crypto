@@ -5,6 +5,8 @@ import type { WalletService } from './service'
 import type { PortfolioService } from './portfolio'
 import type { ActivityService } from './activity'
 import type { SendService } from './send'
+import type { DappService } from './dapp'
+import type { Bridge } from './bridge'
 import { validateAddress } from '../core/address'
 import { EXPLORER } from '../core/providers/chains'
 
@@ -14,7 +16,7 @@ const Fam = z.enum(['bitcoin', 'evm', 'solana'])
 const Str = (max = 200) => z.string().max(max)
 
 export interface ApiDeps {
-  svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService
+  svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
   win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void
 }
 type Handler = (...a: unknown[]) => unknown | Promise<unknown>
@@ -57,6 +59,15 @@ export function buildApi(d: ApiDeps): Record<Channel, Handler> {
     prepareSend: w(z.tuple([z.object({ accountId: Str(64), assetId: Str(120), to: Str(120), amount: Str(40) })]), ([p]) => d.send.prepare(p)),
     confirmSend: w(z.tuple([Str(64)]), ([id]) => d.send.confirm(id)),
     cancelSend: w(z.tuple([Str(64)]), ([id]) => { d.send.cancel(id) }),
+    dappStatus: w(none, () => ({ ...(d.bridge?.status() ?? { listening: false, port: 0, paired: false, connected: false }), extensionDir: d.extensionDir })),
+    dappCreatePairing: w(none, () => { svc.accounts(); if (!d.bridge) throw new Error('The extension bridge is not running'); return { code: d.bridge.createPairing() } }),
+    dappResetPairing: w(none, () => { svc.accounts(); d.bridge?.resetPairing(); return d.bridge?.status() }),
+    dappSessions: w(none, () => { svc.accounts(); return d.dapp.listSessions() }),
+    dappDisconnect: w(z.tuple([Str(300)]), ([o]) => { svc.accounts(); return d.dapp.disconnect(o) }),
+    dappPending: w(none, () => { svc.accounts(); return d.dapp.pendingViews() }),
+    dappApprove: w(z.tuple([Str(64), z.object({ accountId: Str(64).optional(), env: Env.optional() }).optional()]), async ([id, o]) => { svc.accounts(); await d.dapp.approve(id, o); return true }),
+    dappReject: w(z.tuple([Str(64)]), ([id]) => { d.dapp.rejectPending(id) }),
+    showExtensionFolder: () => { d.showItem(d.extensionDir) },
     winMinimize: () => { d.win()?.minimize() },
     winToggleMaximize: () => { const x = d.win(); if (!x) return false; if (x.isMaximized()) x.unmaximize(); else x.maximize(); return x.isMaximized() },
     winClose: () => { d.win()?.close() },

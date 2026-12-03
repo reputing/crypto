@@ -6,6 +6,9 @@ import { ActivityService } from './activity'
 import { SendService } from './send'
 import { buildApi } from './api'
 import { CHANNELS } from './ipc'
+import { DappService } from './dapp'
+import { Bridge } from './bridge'
+import { createPublicClient, http } from 'viem'
 import { CcxtPriceProvider, ccxtExchanges } from '../core/providers/prices'
 import { EVM_CHAINS, makeClient } from '../core/chains/evm'
 
@@ -24,6 +27,12 @@ const portfolio = new PortfolioService(state, prices, () => svc.accounts())
 const clientFor = (env: 'mainnet' | 'testnet') => makeClient(EVM_CHAINS[env])
 const activity = new ActivityService(state, () => svc.accounts(), clientFor)
 const send = new SendService(svc, activity, clientFor)
+const rpcClients: Record<string, ReturnType<typeof createPublicClient>> = {}
+const rpc = (env: 'mainnet' | 'testnet', method: string, params: unknown[]) =>
+  (rpcClients[env] ??= createPublicClient({ transport: http(EVM_CHAINS[env].rpc, { timeout: 15_000, retryCount: 1 }) })).request({ method, params } as never)
+const dapp = new DappService(state, svc, activity, clientFor, rpc as never)
+const bridge = preview === 'off' ? new Bridge(path.join(app.getPath('userData'), 'bridge'), dapp) : null
+const extensionDir = app.isPackaged ? path.join(process.resourcesPath, 'extension') : path.join(app.getAppPath(), 'extension')
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 const isDev = !!process.env.ELECTRON_RENDERER_URL
@@ -60,7 +69,7 @@ app.whenReady().then(() => {
   session.defaultSession.webRequest.onHeadersReceived((d, cb) =>
     cb({ responseHeaders: { ...d.responseHeaders, ...(isDev ? {} : { 'Content-Security-Policy': [CSP] }) } }))
 
-  const api = buildApi({ svc, portfolio, activity, send, win: () => win, preview, openExternal: u => void shell.openExternal(u) })
+  const api = buildApi({ svc, portfolio, activity, send, dapp, bridge, extensionDir, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u) })
   for (const ch of CHANNELS) {
     ipcMain.handle(`slint:${ch}`, async (e, ...args: unknown[]) => {
       if (!trustedSender(e)) throw new Error('Untrusted sender')
@@ -68,7 +77,10 @@ app.whenReady().then(() => {
       catch (err) { return { ok: false, error: err instanceof Error ? (err.name === 'ZodError' ? 'Invalid request' : err.message) : 'Error' } }
     })
   }
-  svc.onLock = () => { send.invalidateAll(); win?.webContents.send('slint:locked') }
+  svc.onLock = () => { send.invalidateAll(); dapp.onLock(); win?.webContents.send('slint:locked') }
+  dapp.onPending = () => win?.webContents.send('slint:dapp')
+  dapp.onNeedAttention = () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } }
+  if (bridge) { bridge.onStatus = () => win?.webContents.send('slint:dapp'); void bridge.start().catch(e => console.error('bridge:', e.message)) }
   powerMonitor.on('lock-screen', () => svc.lock())
   powerMonitor.on('suspend', () => svc.lock())
   createWindow()

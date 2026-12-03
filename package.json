@@ -19,19 +19,25 @@
     "verify:tokens": "esbuild src/core/tokens.ts --format=esm --outfile=out/verify/tokens.mjs --log-level=error && node scripts/verify-tokens.mjs",
     "test:live": "vitest run --config vitest.live.config.ts",
     "preview:ui": "npm run build && SLINT_PREVIEW=on electron .",
-    "test:all": "npm test && npm run test:live && npm run verify:tokens && npm run test:e2e"
+    "test:all": "npm test && npm run test:live && npm run verify:tokens && npm run test:e2e",
+    "dist:win": "npm run build && node scripts/build-win.cjs",
+    "test:ext": "npm run build && xvfb-run -a node e2e/extension.mjs",
+    "pack:ext": "node scripts/pack-extension.cjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.1",
+    "adm-zip": "^0.6.1",
     "electron": "^45.6.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "esbuild": "^0.28.2",
     "playwright": "^1.65.2",
+    "resedit": "^3.1.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
@@ -56,6 +62,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "viem": "^2.58.8",
+    "ws": "^8.23.1",
     "zod": "^4.6.7"
   },
   "build": {
@@ -87,9 +94,51 @@
     },
     "win": {
       "target": [
-        "nsis"
-      ]
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
     },
-    "icon": "build/icon.png"
-  }
+    "icon": "build/icon.png",
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Slint",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp",
+      "installerHeader": "build/installerHeader.bmp",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Slint-Setup-${version}-${arch}.${ext}",
+      "license": "build/license.txt",
+      "include": "build/installer.nsh",
+      "uninstallDisplayName": "Slint",
+      "runAfterFinish": true,
+      "menuCategory": false,
+      "installerHeaderIcon": "build/icon.ico"
+    },
+    "extraResources": [
+      {
+        "from": "extension",
+        "to": "extension",
+        "filter": [
+          "**/*",
+          "!**/*.zip"
+        ]
+      }
+    ],
+    "npmRebuild": false,
+    "afterPack": "scripts/after-pack.cjs"
+  },
+  "author": "Slint",
+  "homepage": "https://github.com/reputing/crypto"
 }

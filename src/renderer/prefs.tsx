@@ -23,7 +23,7 @@ export interface Prefs {
   range: RangeKey
 }
 export const NAV_ITEMS = [
-  { id: 'portfolio', label: 'Portfolio' }, { id: 'assets', label: 'Assets' }, { id: 'activity', label: 'Activity' },
+  { id: 'portfolio', label: 'Portfolio' }, { id: 'assets', label: 'Assets' }, { id: 'activity', label: 'Activity' }, { id: 'connections', label: 'Connections' },
   { id: 'accounts', label: 'Accounts' }, { id: 'customize', label: 'Customize' }, { id: 'settings', label: 'Security' }
 ] as const
 export const DEFAULTS: Prefs = {

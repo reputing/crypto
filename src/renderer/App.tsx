@@ -7,6 +7,7 @@ import { Sidebar } from './Sidebar'
 import { PortfolioScreen, rangeDays } from './Portfolio'
 import { AccountsPage, ActivityPage, AssetDetail, AssetsPage, CustomizePage, SecurityPage } from './pages'
 import { ReceiveDialog, SendDialog } from './dialogs'
+import { ConnectionsPage, DappApproval, usePending } from './dappui'
 import { Create, Import, Unlock, Welcome } from './auth'
 import { useHistory, useWalletData } from './data'
 import type { Acct } from './types'
@@ -65,6 +66,7 @@ function Wallet({ preview, clean, accts, setAccts, onLock }: { preview: boolean;
   const [custom, setCustom] = useState<{ from: number; to: number } | null>(null)
   const d = useWalletData(p.env, p.currency, preview, true)
   const h = useHistory(p.env, p.currency, preview, page === 'portfolio', rangeDays(p.range), custom, 0)
+  const dp = usePending(!preview)
   const pending = (d.act.data?.items ?? []).filter(i => i.status === 'pending' || i.status === 'unknown').length
   const assets = d.pf.data?.assets ?? []
   const open = useMemo(() => assets.find(a => a.id === assetId) ?? null, [assets, assetId])
@@ -81,12 +83,14 @@ function Wallet({ preview, clean, accts, setAccts, onLock }: { preview: boolean;
   else if (page === 'assets') main = <AssetsPage pf={d.pf} onOpen={a => setAssetId(a.id)} onRefresh={() => void d.refresh(true)} preview={preview}/>
   else if (page === 'activity') main = <ActivityPage act={d.act} onRefresh={() => void d.refresh(true)} preview={preview} utc={preview}/>
   else if (page === 'accounts') main = <AccountsPage accts={accts} setAccts={setAccts} env={p.env} preview={preview}/>
+  else if (page === 'connections') main = <ConnectionsPage preview={preview}/>
   else if (page === 'customize') main = <CustomizePage/>
   else main = <SecurityPage preview={preview} onLock={onLock}/>
   return (
     <>
       <Sidebar page={page} setPage={go} pending={pending} onLock={onLock} locked={false} preview={preview}/>
       <div className="app-main" key={page + (assetId ?? '')}>{main}</div>
+      {dp.list[0] && <DappApproval key={dp.list[0].id} p={dp.list[0]} onDone={dp.refresh}/>}
       {dlg?.kind === 'receive' && <ReceiveDialog accounts={accts} env={p.env} asset={dlg.asset} preview={preview} onClose={() => setDlg(null)}/>}
       {dlg?.kind === 'send' && <SendDialog accounts={accts} assets={assets} env={p.env} initial={dlg.asset} preview={preview} onClose={() => setDlg(null)} onSent={() => void d.refresh(true)}/>}
     </>

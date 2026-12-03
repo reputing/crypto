@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Coins, History, Layers, LayoutGrid, Lock, Moon, Palette, ShieldCheck, Sun } from 'lucide-react'
+import { Coins, History, Layers, LayoutGrid, Lock, Moon, Palette, Plug, ShieldCheck, Sun } from 'lucide-react'
 import cat from './assets/slint-logo.png'
 import { NAV_ITEMS, usePrefs } from './prefs'
 
-const ICONS: Record<string, typeof Coins> = { portfolio: LayoutGrid, assets: Coins, activity: History, accounts: Layers, customize: Palette, settings: ShieldCheck }
+const ICONS: Record<string, typeof Coins> = { portfolio: LayoutGrid, assets: Coins, activity: History, connections: Plug, accounts: Layers, customize: Palette, settings: ShieldCheck }
 
 /**
  * Dynamic sidebar: hidden (peeks when you touch the left edge or focus it), rail (icons) or expanded (labels).
@@ -13,7 +13,8 @@ export function Sidebar({ page, setPage, pending, onLock, locked, preview }: { p
   const { p, set } = usePrefs()
   const [peek, setPeek] = useState(false)
   const ref = useRef<HTMLElement>(null)
-  const items = p.navOrder.filter(id => !p.navHidden.includes(id) || id === 'customize').map(id => NAV_ITEMS.find(n => n.id === id)!).filter(Boolean)
+  const order = [...p.navOrder, ...NAV_ITEMS.map(n => n.id).filter(id => !p.navOrder.includes(id))] // items added in newer versions appear for existing users
+  const items = order.filter(id => !p.navHidden.includes(id) || id === 'customize').map(id => NAV_ITEMS.find(n => n.id === id)!).filter(Boolean)
   const idx = Math.max(0, items.findIndex(i => i.id === page))
   const expanded = p.sidebar === 'expanded' || (p.sidebar === 'hidden' && peek)
   useEffect(() => { if (p.sidebar !== 'hidden') setPeek(false) }, [p.sidebar])

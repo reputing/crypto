@@ -1,0 +1,25 @@
+name: windows
+on: { workflow_dispatch: {} }   # manual: builds + smoke-tests the installer on a real Windows runner
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Build the NSIS installer (unsigned development build)
+        run: node scripts/build-win.cjs
+      - run: npm run pack:ext
+      - name: Silent install, check the app files exist, uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist\Slint-Setup-*.exe | Select-Object -First 1
+          Start-Process -Wait -FilePath $setup.FullName -ArgumentList '/S','/D=C:\SlintTest'
+          if (-not (Test-Path C:\SlintTest\Slint.exe)) { throw 'Slint.exe missing after install' }
+          if (-not (Test-Path C:\SlintTest\resources\extension\manifest.json)) { throw 'extension missing after install' }
+          Start-Process -Wait -FilePath C:\SlintTest\Uninstall` Slint.exe -ArgumentList '/S'
+      - uses: actions/upload-artifact@v4
+        with: { name: slint-windows, path: "dist/Slint-Setup-*.exe\ndist/slint-extension-*.zip" }
