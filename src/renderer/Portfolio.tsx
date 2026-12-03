@@ -107,7 +107,7 @@ export function PortfolioScreen(x: PortfolioProps) {
         <div className="card chart-card">
           <div className="cc-head">
             <div>
-              <div className="cc-title">{t(hv?.kind === 'market' ? 'Market price' : 'Balance history')}</div>
+              <div className="cc-title">{t(hv?.kind === 'market' ? 'Market price' : hv?.kind === 'chain' ? 'Balance history (on-chain)' : 'Balance history')}</div>
               <div className="cc-val"><span>{hidden ? HIDDEN : last !== undefined ? fmtFiat(last, p.currency) : pf?.totalFiat != null ? fmtFiat(pf.totalFiat, p.currency) : '—'}</span>{delta !== null && <em className={delta >= 0 ? 'up' : 'down'} title={pf?.change24hPct != null ? 'Change in the last 24 hours' : 'Change over the selected range'}>{fmtPct(delta)}</em>}</div>
             </div>
             <div className="cc-ctrl">
@@ -122,6 +122,7 @@ export function PortfolioScreen(x: PortfolioProps) {
               ? <Chart points={hv.points} hidden={hidden} currency={p.currency} style={p.chartStyle} fill={p.chartFill} rangeDays={days} utc={utc} label={`Balance history for ${range}`}/>
               : <div className="chart-empty"><b>{x.history.loading ? 'Loading history…' : 'Not enough history yet'}</b><span>{hv?.note ?? ''}</span></div>}
           </div>
+          {hv?.kind === 'chain' && hv.note && hv.points.length >= 2 && <small className="muted" style={{ display: 'block', padding: '4px 4px 0' }}>{hv.note}</small>}
         </div>
 
         <div className="assets-head"><h2>Assets</h2><span className="muted num">{shown.length} asset{shown.length === 1 ? '' : 's'}{'\u00a0\u00a0•\u00a0\u00a0'}{hidden ? HIDDEN : pf?.totalFiat != null ? (pf.complete ? '' : '≥ ') + fmtFiat(pf.totalFiat, p.currency) : 'No value'}</span></div>

@@ -57,7 +57,8 @@ Legend: **L** locally tested (mocked/unit) · **N** tested against real public n
 | Profile name/avatar, background picture, address book, encrypted backup export/import, custom RPC endpoints + network health, TON phrase import | yes | L, e2e |
 | **Browser extension + dapp connections (EVM)** | yes | L, real Chromium e2e |
 | Installer, web installer, zip, in-app updater, release workflow, download page | yes | built here; **not run on Windows**; see [docs/RELEASES.md](docs/RELEASES.md) |
-| Private-key **sweep**, ccxt in an isolated process, WalletConnect (needs a project ID), Windows Hello, hardware wallets, collectibles, Solana/Bitcoin dapp providers, code signing | **-** | |
+| Collectibles (ERC-721/1155, TON NFTs) with sending, on-chain balance history, Jupiter and cross-chain swaps, staking, sub-wallets, multiple wallets, duress wallet, quick unlock, languages, usernames (backend setup needed) | yes | L; see [docs/ROADMAP.md](docs/ROADMAP.md) for gaps |
+| Private-key **sweep**, ccxt in an isolated process, WalletConnect (needs a project ID), Windows Hello, hardware wallets, P2P market, Solana/Bitcoin dapp providers, code signing | **-** | |
 
 ## Design
 Built from the supplied reference at 1164x759: glass panels with a lifted rim that curves into a clasp, a hanging coin-purse charm, a measured balance-history chart, asset and activity rows. Fixture data for the preview reproduces its numbers and dates exactly; it is isolated from real wallets (`SLINT_PREVIEW`). Two themes (Blackberry satin, Cotton candy), an accent colour, glass blur/opacity, corner style, density, text size, motion, chart style, fiat currency, artwork toggles and a re-orderable, auto-hiding sidebar are all configurable on the Customize page.

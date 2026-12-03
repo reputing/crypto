@@ -45,7 +45,7 @@ export interface PortfolioView {
   preview?: boolean
 }
 export interface HistoryPoint { t: number; v: number }
-export interface HistoryView { kind: 'snapshots' | 'market'; points: HistoryPoint[]; note?: string }
+export interface HistoryView { kind: 'snapshots' | 'market' | 'chain'; points: HistoryPoint[]; note?: string }
 
 export type TxStatus = 'pending' | 'confirmed' | 'failed' | 'unknown' | 'replaced'
 export interface ActivityItem {
