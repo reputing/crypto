@@ -56,7 +56,7 @@ export class SendService {
     if (acct.network !== n.env) throw new Error('Account and asset are on different networks')
     if ((n.family === 'bitcoin' || n.family === 'litecoin') && n.key !== utxoKey(n.family, acct.network)) throw new Error('Account and asset are on different networks')
     if (p.memo && n.family !== 'ton') throw new Error('Comments are only supported on TON')
-    const ctx: Ctx = { ports: this.ports, clientFor: this.clientFor, seed: () => this.svc._seed(), key: id => this.svc._privateKey(id), customTokens: this.customTokens, now: this.now }
+    const ctx: Ctx = { ports: this.ports, clientFor: this.clientFor, seed: (id: string) => this.svc._seed(id), key: id => this.svc._privateKey(id), customTokens: this.customTokens, now: this.now }
     const prepared = n.family === 'evm' ? await prepEvm(ctx, p, acct, n, token)
       : n.family === 'bitcoin' || n.family === 'litecoin' ? await prepUtxo(ctx, p, acct, n)
       : n.family === 'solana' ? await prepSolana(ctx, p, acct, n, token)
@@ -74,7 +74,7 @@ export class SendService {
   async prepareReplace(hash: string, mode: 'speedup' | 'cancel'): Promise<SendReview> {
     const old = this.activity.getLocal(hash); if (!old) throw new Error('Unknown transaction')
     const acct = this.svc._account(old.accountId); const n = NET_BY_KEY[old.network]
-    const ctx: Ctx = { ports: this.ports, clientFor: this.clientFor, seed: () => this.svc._seed(), key: id => this.svc._privateKey(id), customTokens: this.customTokens, now: this.now }
+    const ctx: Ctx = { ports: this.ports, clientFor: this.clientFor, seed: (id: string) => this.svc._seed(id), key: id => this.svc._privateKey(id), customTokens: this.customTokens, now: this.now }
     const prepared = await prepReplace(ctx, acct, n, old, mode, () => this.activity.setStatus(old.hash, 'replaced'))
     const review: SendReview = { ...prepared.review, id: randomUUID(), expiresAt: this.now() + REVIEW_TTL }
     this.reviews.set(review.id, { review, prepared, accountId: acct.id, net: n.key, state: 'ready' })

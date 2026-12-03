@@ -10,6 +10,7 @@ import { amountText, fmtWhen, HIDDEN, TxRow } from './Portfolio'
 import { FAMILY_LABEL, netLabel, type Acct } from './types'
 import { ReplaceDialog } from './dialogs'
 import { HeldSendsCard, PanicCard, SendLimitCard } from './securityui'
+import { WalletsCard } from './walletsui'
 import { BackgroundCard, BackupCard, NetworksCard, ProfileCard, TonImportCard, UpdatesCard, PrivateKeyImportCard } from './settingsui'
 
 type Load<T> = { data: T | null; error: string | null; loading: boolean }
@@ -49,7 +50,7 @@ export function ActivityPage({ act, onRefresh, preview, utc }: { act: Load<Activ
 // ------------------------------------------------------------------ Accounts
 export function AccountsPage({ accts, setAccts, env, preview }: { accts: Acct[]; setAccts: (a: Acct[]) => void; env: Env; preview: boolean }) {
   const [err, setErr] = useState(''); const [edit, setEdit] = useState<string | null>(null); const [name, setName] = useState('')
-  const [wf, setWf] = useState<Family>('evm'); const [wn, setWn] = useState<Env>(env); const [wa, setWa] = useState(''); const [wname, setWname] = useState('')
+  const [wid, setWid] = useState<string | undefined>(undefined); const [wf, setWf] = useState<Family>('evm'); const [wn, setWn] = useState<Env>(env); const [wa, setWa] = useState(''); const [wname, setWname] = useState('')
   const run = async (fn: () => Promise<Acct[]>) => { setErr(''); try { setAccts(await fn()) } catch (e) { setErr((e as Error).message) } }
   if (preview) return <div className="page"><div className="page-in panel"><PageHead title="Accounts"/><div className="notice">Accounts are not shown in preview mode.</div></div></div>
   const move = (i: number, d: -1 | 1) => { const ids = accts.map(a => a.id); const j = i + d; if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; void run(() => window.slint.reorder(ids)) }
@@ -62,7 +63,7 @@ export function AccountsPage({ accts, setAccts, env, preview }: { accts: Acct[];
           <div className="grow">
             {edit === a.id
               ? <form className="row" onSubmit={e => { e.preventDefault(); void run(() => window.slint.rename(a.id, name)).then(() => setEdit(null)) }}><input className="input" style={{ maxWidth: 260 }} autoFocus value={name} maxLength={40} onChange={e => setName(e.target.value)} aria-label="Account name"/><button className="ghost-btn">Save</button><button type="button" className="ghost-btn" onClick={() => setEdit(null)}>Cancel</button></form>
-              : <><b>{a.name}</b><span className="tag">{netLabel(a)}</span>{a.kind === 'watch' && <span className="tag watch">watch-only · cannot sign</span>}{a.kind === 'imported' && <span className="tag">imported key</span>}{a.variant && <span className="tag">{a.variant}</span>}{a.network === 'testnet' && <span className="tag test">test</span>}</>}
+              : <><b>{a.name}</b><span className="tag">{netLabel(a)}</span>{a.walletId && <span className="tag">extra wallet</span>}{a.kind === 'watch' && <span className="tag watch">watch-only · cannot sign</span>}{a.kind === 'imported' && <span className="tag">imported key</span>}{a.variant && <span className="tag">{a.variant}</span>}{a.network === 'testnet' && <span className="tag test">test</span>}</>}
             <div className="mono muted">{a.address}</div>{a.path && <small>{a.path}</small>}
           </div>
           <CopyButton text={a.address}/>
@@ -72,9 +73,10 @@ export function AccountsPage({ accts, setAccts, env, preview }: { accts: Acct[];
           <button className="icon-btn" aria-label="Move down" disabled={i === accts.length - 1} onClick={() => move(i, 1)}><ChevronDown size={17}/></button>
         </div>
       ))}
+      <WalletsCard setAccts={setAccts} onPick={setWid} pick={wid}/>
       <div className="sec">Add an account</div>
-      <p className="muted" style={{ marginTop: 0 }}>Derived from your recovery phrase, so a restore brings it back.</p>
-      <div className="row">{(['bitcoin', 'litecoin', 'evm', 'solana', 'ton'] as Family[]).flatMap(f => (['mainnet', 'testnet'] as Env[]).map(n => <button key={f + n} className="ghost-btn" onClick={() => void run(() => window.slint.addAccount(f, n))}>+ {FAMILY_LABEL[f]} {n === 'testnet' ? 'test' : ''}</button>))}</div>
+      <p className="muted" style={{ marginTop: 0 }}>Derived from the recovery phrase of the wallet chosen above, so a restore brings it back.</p>
+      <div className="row">{(['bitcoin', 'litecoin', 'evm', 'solana', 'ton'] as Family[]).flatMap(f => (['mainnet', 'testnet'] as Env[]).map(n => <button key={f + n} className="ghost-btn" onClick={() => void run(() => window.slint.addAccount(f, n, undefined, undefined, wid))}>+ {FAMILY_LABEL[f]} {n === 'testnet' ? 'test' : ''}</button>))}</div>
       <PrivateKeyImportCard setAccts={setAccts}/>
       <TonImportCard setAccts={setAccts}/>
       <div className="sec">Watch-only address</div>

@@ -62,14 +62,19 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     unlock: w(z.tuple([Str(256)]), ([pw]) => svc.unlock(pw)),
     lock: w(none, () => { svc.lock() }),
     accounts: w(none, () => svc.accounts()),
-    addAccount: w(z.tuple([Fam, Env, Str(40).optional(), z.enum(['v4r2', 'v5r1']).optional()]), ([f, n, name, v]) => svc.addAccount(f, n, name, v)),
+    addAccount: w(z.tuple([Fam, Env, Str(40).optional(), z.enum(['v4r2', 'v5r1']).optional(), Str(64).optional()]), ([f, n, name, v, wid]) => svc.addAccount(f, n, name, v, wid)),
     rename: w(z.tuple([Str(64), Str(40)]), ([id, n]) => svc.rename(id, n)),
     reorder: w(z.tuple([z.array(Str(64)).max(500)]), ([ids]) => svc.reorder(ids)),
     addWatch: w(z.tuple([Fam, Env, Str(120), Str(40)]), ([f, n, a, name]) => {
       if (!validateAddress(f, n, a)) throw new Error('That is not a valid address for this network')
       return svc.addWatch(f, n, a.trim(), name)
     }),
-    reveal: w(z.tuple([Str(256)]), ([pw]) => svc.reveal(pw)),
+    reveal: w(z.tuple([Str(256), Str(64).optional()]), ([pw, wid]) => svc.reveal(pw, wid)),
+    walletList: w(none, () => svc.wallets()),
+    walletBegin: w(z.tuple([z.union([z.literal(12), z.literal(24)]).optional()]), ([n]) => svc.beginWallet(n)),
+    walletFinish: w(z.tuple([Str(40), z.record(z.string(), Str(20))]), ([name, c]) => svc.finishWallet(name, Object.fromEntries(Object.entries(c).map(([k, v]) => [Number(k), v])))),
+    walletImport: w(z.tuple([Str(40), Str(400), Str(256).optional()]), ([name, m, pp]) => svc.importWallet(name, m, pp ?? '')),
+    walletRemove: w(z.tuple([Str(64), Str(256)]), ([id, pw]) => svc.removeWallet(id, pw)),
     changePassword: w(z.tuple([Str(256), Str(256)]), ([o, n]) => svc.changePassword(o, n)),
     setIdleMinutes: w(z.tuple([z.number()]), ([m]) => svc.setIdleMinutes(m)),
     portfolio: w(z.tuple([Env, Cur, z.boolean().optional(), Str(40).optional()]), async ([e, c, f, n]) => { svc.accounts(); return d.portfolio.portfolio(e, c, f, n) }),

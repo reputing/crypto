@@ -17,7 +17,10 @@ export interface AccountMeta {
   id: string; name: string; family: ChainFamily; network: Network
   kind: 'hd' | 'watch' | 'imported'; index: number; address: string; path?: string
   variant?: TonVariant; importId?: string
+  /** Which extra wallet (own recovery phrase) this account belongs to. Absent = the main wallet. */
+  walletId?: string
 }
+export interface ExtraWallet { id: string; name: string; mnemonic: string; passphrase: string }
 export interface ImportedSecret { id: string; family: ChainFamily; seedHex: string; label: string }
 export interface Profile { name: string; avatar: { kind: 'preset'; id: string } | { kind: 'image'; dataUrl: string } }
 export interface Contact { id: string; name: string; family: ChainFamily; network: Network; address: string; note?: string }
@@ -25,7 +28,7 @@ export interface CustomToken { net: string; address: string; symbol: string; nam
 interface VaultPayload {
   schema: 2; vaultId: string; vaultName: string; mnemonic: string; passphrase: string
   accounts: AccountMeta[]; imports: ImportedSecret[]; profile: Profile; contacts: Contact[]; customTokens: CustomToken[]; rpc: Record<string, string>
-  security?: SecuritySettings; held?: HeldSend[]; subs?: SubPlan[]
+  security?: SecuritySettings; held?: HeldSend[]; subs?: SubPlan[]; wallets?: ExtraWallet[]
 }
 
 const MIN_PW = 10
@@ -36,8 +39,9 @@ const acctName = (f: ChainFamily, n: Network, i: number) => `${FAMILY_NAME[f]}${
 /** Privileged wallet service. Secrets never leave this module except the one-time phrase / explicitly revealed keys. */
 export class WalletService {
   private store: VaultStore
-  private session: { payload: VaultPayload; password: string; seed: Uint8Array } | null = null
+  private session: { payload: VaultPayload; password: string; seed: Uint8Array; seeds: Map<string, Uint8Array> } | null = null
   private pending: { mnemonic: string; passphrase: string } | null = null
+  private pendingWallet: string | null = null
   private idleMs = 5 * 60_000
   private timer: NodeJS.Timeout | null = null
   onLock: () => void = () => {}
@@ -53,7 +57,7 @@ export class WalletService {
   setIdleMinutes(m: number) { if (!(m >= 1 && m <= 1440)) throw new Error('Invalid timeout'); this.idleMs = m * 60_000; if (this.session) this.touch() }
   lock() {
     if (this.timer) clearTimeout(this.timer); this.timer = null
-    if (this.session) { this.session.seed.fill(0); this.session = null; this.onLock() }
+    if (this.session) { this.session.seed.fill(0); for (const k of this.session.seeds.values()) k.fill(0); this.session = null; this.pendingWallet = null; this.onLock() }
   }
 
   // ---- onboarding
@@ -91,19 +95,20 @@ export class WalletService {
     const payload: VaultPayload = this.normalize({ schema: 2, vaultId: randomUUID(), vaultName: name, mnemonic, passphrase, accounts } as VaultPayload, seed)
     this.store.write(payload, password)
     fs.writeFileSync(path.join(this.dir, 'vault.meta.json'), JSON.stringify({ name }), { mode: 0o600 })
-    this.session = { payload, password, seed }; this.touch(); this.onUnlock()
+    this.session = { payload, password, seed, seeds: this.extraSeeds(payload) }; this.touch(); this.onUnlock()
     return this.accounts()
   }
-  private mkAccount(seed: Uint8Array, family: ChainFamily, network: Network, index: number, name: string, variant: TonVariant = 'v4r2'): AccountMeta {
+  private extraSeeds(p: VaultPayload) { return new Map((p.wallets ?? []).map(w => [w.id, seedFrom(w.mnemonic, w.passphrase)] as const)) }
+  private mkAccount(seed: Uint8Array, family: ChainFamily, network: Network, index: number, name: string, variant: TonVariant = 'v4r2', walletId?: string): AccountMeta {
     const d = deriveAccount(seed, family, network, index, variant)
-    return { id: randomUUID(), name, family, network, kind: 'hd', index, address: d.address, path: d.path, ...(family === 'ton' ? { variant } : {}) }
+    return { id: randomUUID(), name, family, network, kind: 'hd', index, address: d.address, path: d.path, ...(family === 'ton' ? { variant } : {}), ...(walletId ? { walletId } : {}) }
   }
   /** Brings vaults created by older versions up to date (new chains, new fields) without touching existing accounts. */
   private normalize(p: VaultPayload, seed: Uint8Array): VaultPayload {
-    p.schema = 2; p.imports ??= []; p.contacts ??= []; p.customTokens ??= []; p.rpc ??= {}; p.held ??= []; p.subs ??= []
+    p.schema = 2; p.imports ??= []; p.contacts ??= []; p.customTokens ??= []; p.rpc ??= {}; p.held ??= []; p.subs ??= []; p.wallets ??= []
     p.profile ??= { name: '', avatar: { kind: 'preset', id: 'cat' } }
     for (const f of ALL_FAMILIES) for (const n of ['mainnet', 'testnet'] as Network[])
-      if (!p.accounts.some(a => a.family === f && a.network === n && a.kind === 'hd')) p.accounts.push(this.mkAccount(seed, f, n, 0, acctName(f, n, 0)))
+      if (!p.accounts.some(a => a.family === f && a.network === n && a.kind === 'hd' && !a.walletId)) p.accounts.push(this.mkAccount(seed, f, n, 0, acctName(f, n, 0)))
     return p
   }
 
@@ -114,7 +119,7 @@ export class WalletService {
       const seed = seedFrom(raw.mnemonic, raw.passphrase)
       const before = JSON.stringify(raw)
       const payload = this.normalize(raw, seed)
-      this.session = { payload, password, seed }; this.touch()
+      this.session = { payload, password, seed, seeds: this.extraSeeds(payload) }; this.touch()
       if (JSON.stringify(payload) !== before) this.store.write(payload, password)
       this.onUnlock()
       return this.accounts()
@@ -126,10 +131,10 @@ export class WalletService {
   accounts(): AccountMeta[] { return this.need().payload.accounts.map(a => ({ ...a })) }
   private save() { const s = this.need(); this.store.write(s.payload, s.password) }
 
-  addAccount(family: ChainFamily, network: Network, name?: string, variant: TonVariant = 'v4r2') {
-    const s = this.need()
-    const idx = s.payload.accounts.filter(a => a.kind === 'hd' && a.family === family && a.network === network).length
-    s.payload.accounts.push(this.mkAccount(s.seed, family, network, idx, name?.slice(0, 40) || acctName(family, network, idx), variant))
+  addAccount(family: ChainFamily, network: Network, name?: string, variant: TonVariant = 'v4r2', walletId?: string) {
+    const s = this.need(); const seed = walletId ? s.seeds.get(walletId) : s.seed; if (!seed) throw new Error('Unknown wallet')
+    const idx = s.payload.accounts.filter(a => a.kind === 'hd' && a.family === family && a.network === network && (a.walletId ?? '') === (walletId ?? '')).length
+    s.payload.accounts.push(this.mkAccount(seed, family, network, idx, name?.slice(0, 40) || acctName(family, network, idx), variant, walletId))
     this.save(); return this.accounts()
   }
   rename(id: string, name: string) { const a = this.need().payload.accounts.find(x => x.id === id); if (!a) throw new Error('Unknown account'); a.name = String(name).slice(0, 40); this.save(); return this.accounts() }
@@ -195,9 +200,11 @@ export class WalletService {
     const s = this.need(); const a = s.payload.accounts.find(x => x.id === accountId); if (!a) throw new Error('Unknown account')
     if (a.kind === 'watch') throw new Error('Watch-only accounts cannot sign')
     if (a.kind === 'imported') { const i = s.payload.imports.find(x => x.id === a.importId); if (!i) throw new Error('Missing imported key'); return hexToBytes(i.seedHex) }
-    return derivePrivateKey(s.seed, a.family, a.network, a.index)
+    return derivePrivateKey(a.walletId ? this.seedOf(s, a.walletId) : s.seed, a.family, a.network, a.index)
   }
-  _seed() { return this.need().seed }
+  private seedOf(s: { seeds: Map<string, Uint8Array> }, walletId: string) { const k = s.seeds.get(walletId); if (!k) throw new Error('Missing wallet'); return k }
+  /** The HD seed that controls an account (its own wallet's, or the main one). Never exposed over IPC. */
+  _seed(accountId?: string) { const s = this.need(); const a = accountId ? s.payload.accounts.find(x => x.id === accountId) : undefined; return a?.walletId ? this.seedOf(s, a.walletId) : s.seed }
   _account(id: string) { const a = this.need().payload.accounts.find(x => x.id === id); if (!a) throw new Error('Unknown account'); return a }
 
   /** Fresh authentication required. Returns the key in the format other wallets expect. */
@@ -213,9 +220,49 @@ export class WalletService {
       return { account: a.name, address: a.address, format, value }
     } finally { k.fill(0) }
   }
-  reveal(password: string) {
+  reveal(password: string, walletId?: string) {
     const s = this.need(); const p = this.store.unlock<VaultPayload>(password); void s
+    if (walletId) { const w = (p.wallets ?? []).find(x => x.id === walletId); if (!w) throw new Error('Unknown wallet'); return { mnemonic: w.mnemonic, passphraseUsed: w.passphrase.length > 0 } }
     return { mnemonic: p.mnemonic, passphraseUsed: p.passphrase.length > 0 }
+  }
+
+  // ---- extra wallets: each has its own recovery phrase, kept inside the same encrypted vault and unlocked by the same password
+  wallets() {
+    const p = this.need().payload; const n = (id?: string) => p.accounts.filter(a => (a.walletId ?? '') === (id ?? '') && a.kind === 'hd' && a.network === 'mainnet').length
+    return [{ id: 'main', name: p.vaultName || 'Main wallet', accounts: n() }, ...(p.wallets ?? []).map(w => ({ id: w.id, name: w.name, accounts: n(w.id) }))]
+  }
+  beginWallet(words: 12 | 24 = 12) { this.need(); this.pendingWallet = newMnemonic(words); return { mnemonic: this.pendingWallet } }
+  finishWallet(name: string, confirm: Record<number, string>) {
+    if (!this.pendingWallet) throw new Error('No wallet creation in progress')
+    const w = this.pendingWallet.split(' ')
+    for (const [i, x] of Object.entries(confirm)) if (w[+i] !== x.trim().toLowerCase()) throw new Error('Backup confirmation does not match')
+    if (Object.keys(confirm).length < 3) throw new Error('Confirm at least three words')
+    const m = this.pendingWallet; this.pendingWallet = null; return this.addWalletFrom(name, m, '')
+  }
+  importWallet(name: string, mnemonic: string, passphrase = '') {
+    this.need(); if (!isValidMnemonic(mnemonic)) throw new Error('Invalid recovery phrase (check spelling and word count)')
+    return this.addWalletFrom(name, normalizeMnemonic(mnemonic), passphrase)
+  }
+  private addWalletFrom(name: string, mnemonic: string, passphrase: string) {
+    const s = this.need(); const label = name.trim().slice(0, 40); if (!label) throw new Error('Give the wallet a name')
+    if ((s.payload.wallets ?? []).length >= 20) throw new Error('At most 20 extra wallets')
+    const seed = seedFrom(mnemonic, passphrase)
+    // The same phrase twice would give two wallets that share every address and fool every balance and limit check.
+    const probe = deriveAccount(seed, 'evm', 'mainnet', 0, 'v4r2').address
+    if (s.payload.accounts.some(a => a.kind === 'hd' && a.family === 'evm' && a.network === 'mainnet' && a.index === 0 && a.address === probe)) { seed.fill(0); throw new Error('That recovery phrase is already in Slint') }
+    const w: ExtraWallet = { id: randomUUID(), name: label, mnemonic, passphrase }
+    s.payload.wallets = [...(s.payload.wallets ?? []), w]; s.seeds.set(w.id, seed)
+    for (const f of ALL_FAMILIES) for (const n of ['mainnet', 'testnet'] as Network[]) s.payload.accounts.push(this.mkAccount(seed, f, n, 0, `${label} ${FAMILY_NAME[f]}${n === 'testnet' ? ' Testnet' : ''}`, 'v4r2', w.id))
+    this.save(); return { wallets: this.wallets(), accounts: this.accounts(), id: w.id }
+  }
+  /** Removes the wallet and its accounts from Slint. Funds stay on-chain and come back with the phrase. Needs the password. */
+  removeWallet(id: string, password: string) {
+    const s = this.need(); this.store.unlock<VaultPayload>(password)
+    if (!(s.payload.wallets ?? []).some(w => w.id === id)) throw new Error('Unknown wallet')
+    const gone = new Set(s.payload.accounts.filter(a => a.walletId === id).map(a => a.id))
+    s.payload.accounts = s.payload.accounts.filter(a => a.walletId !== id); s.payload.wallets = (s.payload.wallets ?? []).filter(w => w.id !== id)
+    s.payload.subs = (s.payload.subs ?? []).filter(p => !gone.has(p.mainId) && !p.children.some(c => gone.has(c.accountId)))
+    s.seeds.get(id)?.fill(0); s.seeds.delete(id); this.save(); return { wallets: this.wallets(), accounts: this.accounts() }
   }
   changePassword(oldPw: string, newPw: string) { this.checkPw(newPw); const s = this.need(); this.store.unlock(oldPw); this.store.write(s.payload, newPw); s.password = newPw }
 
@@ -251,9 +298,9 @@ export class WalletService {
   restoreBackup(b: ReturnType<WalletService['backupPayload']>) {
     const s = this.need(); const p = s.payload
     for (const a of b.accounts) { // match by (family, network, kind, index/address); apply names and add missing watch-only / extra HD accounts
-      const hit = p.accounts.find(x => x.family === a.family && x.network === a.network && x.kind === a.kind && (a.kind === 'hd' ? x.index === a.index : x.address === a.address))
+      const hit = p.accounts.find(x => x.family === a.family && x.network === a.network && x.kind === a.kind && (a.kind === 'hd' ? x.index === a.index && (x.walletId ?? '') === (a.walletId ?? '') : x.address === a.address))
       if (hit) hit.name = a.name
-      else if (a.kind === 'hd') { const d = deriveAccount(s.seed, a.family, a.network, a.index, a.variant ?? 'v4r2'); if (d.address === a.address) p.accounts.push({ ...a, id: randomUUID() }) }
+      else if (a.kind === 'hd' && !a.walletId) { const d = deriveAccount(s.seed, a.family, a.network, a.index, a.variant ?? 'v4r2'); if (d.address === a.address) p.accounts.push({ ...a, id: randomUUID() }) }
       else if (a.kind === 'watch') p.accounts.push({ ...a, id: randomUUID() })
     }
     if (b.profile) p.profile = b.profile

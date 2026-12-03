@@ -49,7 +49,7 @@ export type SendSpeed = 'slow' | 'normal' | 'fast'
 export interface PrepareParams { accountId: string; assetId: string; to: string; amount: string; speed?: SendSpeed; memo?: string }
 export interface TokenRef { address: string; symbol: string; decimals: number; dp?: number }
 export interface Ctx {
-  ports: Ports; clientFor: (net: string) => EvmClient; seed: () => Uint8Array; key: (accountId: string) => Uint8Array
+  ports: Ports; clientFor: (net: string) => EvmClient; seed: (accountId: string) => Uint8Array; key: (accountId: string) => Uint8Array
   customTokens: () => { net: string; address: string; symbol: string; decimals: number }[]; now: () => number
 }
 
@@ -147,7 +147,7 @@ export async function prepUtxo(c: Ctx, p: PrepareParams, acct: AccountMeta, n: N
     async sign() {
       const built = acct.kind === 'imported'
         ? buildAndSign(n.key, new Uint8Array(0), { privateKey: c.key(acct.id) }, plan, to, acct.address, true, acct.address)   // imported key: sign with it directly
-        : buildAndSign(n.key, c.seed(), { path }, plan, to, acct.address, true, acct.address)
+        : buildAndSign(n.key, c.seed(acct.id), { path }, plan, to, acct.address, true, acct.address)
       return {
         hash: built.txid,
         lookup: async () => { try { const st: any = await c.ports.esplora(n.key, `/tx/${built.txid}/status`); return st?.confirmed ? 'confirmed' : 'pending' } catch (e) { if (e instanceof HttpError && e.status === 404) return 'notfound'; throw e } },
