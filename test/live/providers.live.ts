@@ -139,3 +139,20 @@ describe('live: STON.fi swap quotes and messages (TON), verified independently',
     expect(verifySwapMessage(msg, { mode: 't2j', user, router: sim.router.address, routerPtonWallet: sim.router.ptonWalletAddress, offerUnits: units, minAsk, maxValue: units + 1_000_000_000n })).toEqual([])
   })
 })
+
+import { tonItemOwner, tonPayment } from '../../src/core/providers/tradeChains'
+describe('live: trade verification lookups (TON usernames and payments)', () => {
+  it('reads the current on-chain owner of a Telegram username and returns null for one that does not exist', async () => {
+    const o = await tonItemOwner('ton-username', 'crypto'); expect(o).toMatch(/^[EU]Q/)
+    expect(await tonItemOwner('ton-username', 'zzzz_no_such_name_9x7q')).toBeNull()
+  })
+  it('verifies a real TON payment found through the indexer, and rejects a wrong amount or receiver', { timeout: 60000, retry: 2 }, async () => {
+    const owner = await tonItemOwner('ton-username', 'crypto'); const ev: any = await (await fetch(`https://tonapi.io/v2/accounts/${owner}/events?limit=40`)).json()
+    const e = ev.events.find((x: any) => !x.in_progress && x.actions.some((a: any) => a.type === 'TonTransfer' && a.status === 'ok' && BigInt(a.TonTransfer.amount) > 1000n)); expect(e).toBeTruthy()
+    const t = e.actions.find((a: any) => a.type === 'TonTransfer' && a.status === 'ok').TonTransfer
+    const base = { from: t.sender.address, to: t.recipient.address, amountBase: String(t.amount), asset: 'native' }
+    expect((await tonPayment(e.event_id, base)).ok).toBe(true)
+    expect((await tonPayment(e.event_id, { ...base, amountBase: String(BigInt(t.amount) + 1n) })).ok).toBe(false)
+    expect((await tonPayment(e.event_id, { ...base, to: t.sender.address })).ok).toBe(false)
+  })
+})

@@ -7,6 +7,7 @@ import { ActivityService } from './activity'
 import { SendService } from './send'
 import { SwapService, SwapFacade } from './swap'
 import { TonSwapService } from './tonswap'
+import { TradeService } from './trades'
 import { UpdaterService, type UpdaterPort } from './updater'
 import { NotifyService } from './notify'
 import { RiskService } from './risk'
@@ -37,6 +38,7 @@ const clientFor = (net: string) => makeClient(evmChainOf(net))
 const activity = new ActivityService(state, safeAccounts, clientFor, safeCustom)
 const send = new SendService(svc, activity, clientFor, safeCustom)
 const swap = new SwapFacade(new SwapService(svc, activity, clientFor, safeCustom), new TonSwapService(svc, activity))
+const trades = new TradeService(svc, state)
 const risk = new RiskService(state)
 const updatesPossible = app.isPackaged && preview === 'off' && !process.env.PORTABLE_EXECUTABLE_DIR
 let updaterPort: UpdaterPort | null = null
@@ -103,7 +105,7 @@ app.whenReady().then(() => {
     cb({ responseHeaders: { ...d.responseHeaders, ...(isDev ? {} : { 'Content-Security-Policy': [CSP] }) } }))
 
   const applyRpc = () => { try { setCustomRpc(svc.rpcOverrides()) } catch { setCustomRpc({}) } }
-  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u) })
+  const api = buildApi({ svc, portfolio, activity, send, swap, updater, trades, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u) })
   for (const ch of CHANNELS) {
     ipcMain.handle(`slint:${ch}`, async (e, ...args: unknown[]) => {
       if (!trustedSender(e)) throw new Error('Untrusted sender')
