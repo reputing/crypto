@@ -44,7 +44,7 @@ export function ReceiveDialog({ accounts, env, asset, members, onClose, preview 
 
 type SendStep = 'form' | 'review' | 'sent'
 /** Send: network-explicit form -> prepare (privileged process freezes the payload) -> review -> single confirm -> copyable transaction link. */
-export function SendDialog({ accounts, assets, env, initial, mode = 'send', onClose, onSent, preview }: { accounts: Acct[]; assets: AssetView[]; env: Env; initial: AssetView | null; mode?: 'send' | 'move'; onClose: () => void; onSent: () => void; preview: boolean }) {
+export function SendDialog({ accounts, assets, env, initial, prefillTo, mode = 'send', onClose, onSent, preview }: { accounts: Acct[]; assets: AssetView[]; env: Env; initial: AssetView | null; prefillTo?: string; mode?: 'send' | 'move'; onClose: () => void; onSent: () => void; preview: boolean }) {
   const sendable = assets.filter(a => a.balanceBase !== null && (a.native ? true : a.balanceBase !== '0') && (!a.native || true))
   const [assetId, setAssetId] = useState(initial?.id ?? sendable.find(a => a.chain === 'evm' && a.native)?.id ?? sendable.find(a => a.chain === 'evm')?.id ?? sendable[0]?.id ?? '')
   const asset = assets.find(a => a.id === assetId)
@@ -52,7 +52,9 @@ export function SendDialog({ accounts, assets, env, initial, mode = 'send', onCl
   const [accId, setAccId] = useState(candidates[0]?.id ?? '')
   const acct = candidates.find(a => a.id === accId) ?? candidates[0]
   const own = accounts.filter(a => asset && a.family === asset.chain && a.network === env && a.id !== acct?.id)
-  const [to, setTo] = useState(''); const [amount, setAmount] = useState(''); const [max, setMax] = useState(mode === 'move')
+  const [to, setTo] = useState(prefillTo ?? ''); const [book, setBook] = useState<{ id: string; name: string; family: string; network: string; address: string }[]>([])
+  useEffect(() => { if (!preview) void window.slint.contacts().then(setBook).catch(() => {}) }, [preview])
+  const [amount, setAmount] = useState(''); const [max, setMax] = useState(mode === 'move')
   const [step, setStep] = useState<SendStep>('form'); const [review, setReview] = useState<SendReview | null>(null)
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [result, setResult] = useState<{ hash: string; explorerUrl: string } | null>(null)
   const [left, setLeft] = useState(0); const [speed, setSpeed] = useState<'slow' | 'normal' | 'fast'>('normal'); const [memo, setMemo] = useState('')
@@ -90,7 +92,8 @@ export function SendDialog({ accounts, assets, env, initial, mode = 'send', onCl
             {!candidates.length && <div className="notice warn">No signing account on this network (watch-only accounts cannot sign).</div>}
             {mode === 'move'
               ? <Field label="Move to one of your accounts"><select value={to} onChange={e => setTo(e.target.value)}><option value="">Choose an account</option>{own.map(a => <option key={a.id} value={a.address}>{a.name} · {a.address.slice(0, 10)}…{a.address.slice(-6)}</option>)}</select></Field>
-              : <Field label="Recipient address" hint={asset ? `Must be an address on ${asset.chainLabel}` : undefined}><input data-autofocus value={to} onChange={e => setTo(e.target.value)} spellCheck={false} autoComplete="off" placeholder="Paste the full address"/></Field>}
+              : <><Field label="Recipient address" hint={asset ? `Must be an address on ${asset.chainLabel}` : undefined}><input data-autofocus value={to} onChange={e => setTo(e.target.value)} spellCheck={false} autoComplete="off" placeholder="Paste the full address"/></Field>
+                {asset && book.filter(c => c.family === asset.chain && c.network === env).length > 0 && <Field label="Or choose from your address book"><select value="" onChange={e => e.target.value && setTo(e.target.value)}><option value="">Address book…</option>{book.filter(c => c.family === asset.chain && c.network === env).map(c => <option key={c.id} value={c.address}>{c.name} · {c.address.slice(0, 10)}…{c.address.slice(-6)}</option>)}</select></Field>}</>}
             {wrong && <div className="notice warn" role="alert">{wrong}</div>}
             <Field label={`Amount (${asset?.symbol})`}>
               <div className="row"><input style={{ flex: 1 }} inputMode="decimal" value={max ? 'Maximum available' : amount} disabled={max} onChange={e => setAmount(e.target.value)} placeholder="0.0"/>{mode !== 'move' && <button className="ghost-btn" onClick={() => setMax(m => !m)} aria-pressed={max}>{max ? 'Enter amount' : 'Send max'}</button>}</div>

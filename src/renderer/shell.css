@@ -126,3 +126,5 @@ details summary{cursor:pointer;color:var(--ink2);margin:6px 0}
 .risk.r-high{color:#ff9c8a;border-color:#ff9c8a;background:rgba(255,120,100,.12)}.risk.r-medium{color:#ffd28a;border-color:#ffd28a;background:rgba(255,200,100,.10)}
 .risk.r-low{color:var(--mint);border-color:var(--mint);background:var(--mint-bg)}.risk.r-unknown,.risk.r-wait{color:var(--ink2)}
 .risk-list{margin:6px 0;padding-left:18px;font-size:13.5px}.risk-list.bad li{color:var(--warn)}.risk-list.good li{color:var(--mint)}
+.side-me{display:flex;align-items:center;gap:10px;padding:4px 12px 10px;color:var(--ink2);font-size:13px;white-space:nowrap;overflow:hidden}
+.side-me .lbl{overflow:hidden;text-overflow:ellipsis}

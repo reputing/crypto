@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowDownToLine, ArrowUpRight, ChevronDown, ChevronUp, ExternalLink, Eye, EyeOff, Pencil, Search } from 'lucide-react'
+import { Trash2, ArrowDown, ArrowUp, ArrowDownToLine, ArrowUpRight, ChevronDown, ChevronUp, ExternalLink, Eye, EyeOff, Pencil, Search } from 'lucide-react'
 import type { ActivityItem, ActivityView, AssetView, Env, Family, HistoryView, PortfolioView } from '../shared/types'
 import { fmtFiat, fmtUnits } from '../shared/format'
 import { ACCENTS, NAV_ITEMS, usePrefs } from './prefs'
@@ -8,6 +8,7 @@ import { TokenIcon } from './components/TokenIcon'
 import { CopyButton, Field, PageHead, Segmented, Switch } from './components/ui'
 import { amountText, fmtWhen, HIDDEN, TxRow } from './Portfolio'
 import { FAMILY_LABEL, netLabel, type Acct } from './types'
+import { BackgroundCard, BackupCard, NetworksCard, ProfileCard, TonImportCard } from './settingsui'
 
 type Load<T> = { data: T | null; error: string | null; loading: boolean }
 
@@ -56,22 +57,24 @@ export function AccountsPage({ accts, setAccts, env, preview }: { accts: Acct[];
           <div className="grow">
             {edit === a.id
               ? <form className="row" onSubmit={e => { e.preventDefault(); void run(() => window.slint.rename(a.id, name)).then(() => setEdit(null)) }}><input className="input" style={{ maxWidth: 260 }} autoFocus value={name} maxLength={40} onChange={e => setName(e.target.value)} aria-label="Account name"/><button className="ghost-btn">Save</button><button type="button" className="ghost-btn" onClick={() => setEdit(null)}>Cancel</button></form>
-              : <><b>{a.name}</b><span className="tag">{netLabel(a)}</span>{a.kind === 'watch' && <span className="tag watch">watch-only · cannot sign</span>}{a.network === 'testnet' && <span className="tag test">test</span>}</>}
+              : <><b>{a.name}</b><span className="tag">{netLabel(a)}</span>{a.kind === 'watch' && <span className="tag watch">watch-only · cannot sign</span>}{a.kind === 'imported' && <span className="tag">imported key</span>}{a.variant && <span className="tag">{a.variant}</span>}{a.network === 'testnet' && <span className="tag test">test</span>}</>}
             <div className="mono muted">{a.address}</div>{a.path && <small>{a.path}</small>}
           </div>
           <CopyButton text={a.address}/>
           <button className="icon-btn" aria-label={`Rename ${a.name}`} onClick={() => { setEdit(a.id); setName(a.name) }}><Pencil size={16}/></button>
+          {!(a.kind === 'hd' && a.index === 0) && <button className="icon-btn" aria-label={`Remove ${a.name}`} title="Remove from this list (funds stay on-chain; HD accounts can be added again)" onClick={() => { if (window.confirm(`Remove "${a.name}" from Slint? Your funds are not affected.${a.kind === 'imported' ? ' The imported key is deleted from this device, so keep its recovery phrase.' : ''}`)) void run(() => window.slint.removeAccount(a.id)) }}><Trash2 size={16}/></button>}
           <button className="icon-btn" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ChevronUp size={17}/></button>
           <button className="icon-btn" aria-label="Move down" disabled={i === accts.length - 1} onClick={() => move(i, 1)}><ChevronDown size={17}/></button>
         </div>
       ))}
       <div className="sec">Add an account</div>
       <p className="muted" style={{ marginTop: 0 }}>Derived from your recovery phrase, so a restore brings it back.</p>
-      <div className="row">{(['bitcoin', 'evm', 'solana'] as Family[]).flatMap(f => (['mainnet', 'testnet'] as Env[]).map(n => <button key={f + n} className="ghost-btn" onClick={() => void run(() => window.slint.addAccount(f, n))}>+ {FAMILY_LABEL[f]} {n === 'testnet' ? 'test' : ''}</button>))}</div>
+      <div className="row">{(['bitcoin', 'litecoin', 'evm', 'solana', 'ton'] as Family[]).flatMap(f => (['mainnet', 'testnet'] as Env[]).map(n => <button key={f + n} className="ghost-btn" onClick={() => void run(() => window.slint.addAccount(f, n))}>+ {FAMILY_LABEL[f]} {n === 'testnet' ? 'test' : ''}</button>))}</div>
+      <TonImportCard setAccts={setAccts}/>
       <div className="sec">Watch-only address</div>
       <div className="notice">Watch-only accounts show balances and activity. They can never sign or send.</div>
       <div className="cust-grid">
-        <Field label="Chain"><select value={wf} onChange={e => setWf(e.target.value as Family)}>{(['bitcoin', 'evm', 'solana'] as Family[]).map(f => <option key={f} value={f}>{FAMILY_LABEL[f]}</option>)}</select></Field>
+        <Field label="Chain"><select value={wf} onChange={e => setWf(e.target.value as Family)}>{(['bitcoin', 'litecoin', 'evm', 'solana', 'ton'] as Family[]).map(f => <option key={f} value={f}>{FAMILY_LABEL[f]}</option>)}</select></Field>
         <Field label="Network"><select value={wn} onChange={e => setWn(e.target.value as Env)}><option value="mainnet">Mainnet</option><option value="testnet">Test network</option></select></Field>
       </div>
       <Field label="Address"><input value={wa} onChange={e => setWa(e.target.value)} spellCheck={false} autoComplete="off"/></Field>
@@ -82,7 +85,7 @@ export function AccountsPage({ accts, setAccts, env, preview }: { accts: Acct[];
 }
 
 // ------------------------------------------------------------------ Security
-export function SecurityPage({ preview, onLock, riskOn, setRiskOn }: { preview: boolean; onLock: () => void; riskOn: boolean; setRiskOn: (v: boolean) => void }) {
+export function SecurityPage({ preview, setAccts, onLock, riskOn, setRiskOn }: { preview: boolean; setAccts: (a: Acct[]) => void; onLock: () => void; riskOn: boolean; setRiskOn: (v: boolean) => void }) {
   const [pw, setPw] = useState(''); const [phrase, setPhrase] = useState(''); const [np, setNp] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const [idle, setIdle] = useState(5)
   useEffect(() => { if (!phrase) return; const t = setTimeout(() => setPhrase(''), 30_000); return () => clearTimeout(t) }, [phrase])
   if (preview) return <div className="page"><div className="page-in panel"><PageHead title="Security"/><div className="notice">Security settings are not available in preview mode.</div></div></div>
@@ -103,6 +106,8 @@ export function SecurityPage({ preview, onLock, riskOn, setRiskOn }: { preview: 
       {err && <div className="err" role="alert">{err}</div>}<div role="status" className="muted">{msg}</div>
       <div className="sec">Token risk check (optional)</div>
       <div className="list-row"><div className="grow"><b>Rate tokens you receive</b><small>When on, unverified tokens get a rating (low, medium, high or unknown) from public security data: scam flags, honeypot checks, mint and freeze powers. It is informational only and never blocks anything. Only the token's contract address is sent to GoPlus, RugCheck, the TON indexer and block explorers: never your addresses or balances.</small></div><Switch label="Token risk check" checked={riskOn} onChange={setRiskOn}/></div>
+      <BackupCard setAccts={setAccts}/>
+      <NetworksCard/>
       <div className="sec">What this protects</div>
       <div className="notice">The vault is encrypted with a key derived from your password (scrypt) using XChaCha20-Poly1305. It protects a stolen vault file. It does not protect against malware on this computer while the wallet is unlocked. Slint has not had an independent security audit.</div>
     </div></div>
@@ -110,7 +115,7 @@ export function SecurityPage({ preview, onLock, riskOn, setRiskOn }: { preview: 
 }
 
 // ------------------------------------------------------------------ Customize
-export function CustomizePage() {
+export function CustomizePage({ preview }: { preview: boolean }) {
   const { p, set, reset } = usePrefs()
   const move = (id: string, d: -1 | 1) => { const o = [...p.navOrder, ...NAV_ITEMS.map(n => n.id).filter(x => !p.navOrder.includes(x))]; const i = o.indexOf(id); const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; set({ navOrder: o }) }
   const toggleNav = (id: string) => set({ navHidden: p.navHidden.includes(id) ? p.navHidden.filter(x => x !== id) : [...p.navHidden, id] })
@@ -119,6 +124,8 @@ export function CustomizePage() {
     <div className="page"><div className="page-in panel">
       <PageHead title="Customize" sub="Everything applies instantly and is saved on this device." right={<button className="ghost-btn" onClick={reset}>Reset to defaults</button>}/>
       <div className="cust-grid">
+        <ProfileCard preview={preview}/>
+        <BackgroundCard preview={preview}/>
         <div className="cust-card"><h3>Theme</h3>
           <div className="theme-pick" role="radiogroup" aria-label="Theme">
             <button role="radio" aria-checked={p.theme === 'blackberry'} onClick={() => set({ theme: 'blackberry' })}><i style={{ background: 'linear-gradient(135deg,#2c112b,#5c2352 60%,#c26bb4)' }}/>Blackberry satin</button>

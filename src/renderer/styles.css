@@ -18,3 +18,7 @@ h1,h2,h3{margin:0;font-weight:var(--w-bold)}
 .nodrag{-webkit-app-region:no-drag}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 [data-motion=reduced] *{transition:none!important;animation:none!important}
+
+.bg-photo{position:fixed;inset:-24px;z-index:0;pointer-events:none;background-size:cover;background-position:center;filter:blur(var(--bg-blur,0px))}
+.bg-photo::after{content:'';position:absolute;inset:0;background:rgb(12 4 16 / var(--bg-dim,.35))}
+.avatar{flex:none}

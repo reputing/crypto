@@ -3,6 +3,7 @@
 import { _electron as electron } from 'playwright'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
+import { mnemonicNew } from '@ton/crypto'
 
 const M = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 const BIN = process.env.SLINT_BIN
@@ -123,6 +124,36 @@ const homeA = tmp('slint-a-'); let phraseA = '', evmA = ''
     await w.getByLabel('Recipient address').fill('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'); await w.getByRole('button', { name: 'Review' }).click()
     await w.getByText(/Insufficient|fee/).first().waitFor({ timeout: 30000 })
     await w.keyboard.press('Escape')
+  })
+  await step('profile: name is stored in the vault and shown in the sidebar', async () => {
+    await nav(w, 'Customize'); await w.getByLabel('Display name').fill('Mochi'); await w.getByLabel('Display name').blur()
+    await w.locator('aside .side-me').getByText('Mochi').waitFor({ state: 'attached' })
+    assert.equal((await w.evaluate(() => window.slint.profileGet())).name, 'Mochi')
+  })
+  await step('background picture: saved, rendered behind the glass, removable', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    await w.evaluate(u => window.slint.saveBackground(u), png); await w.evaluate(() => window.dispatchEvent(new Event('slint-bg'))); await w.locator('.bg-photo').waitFor({ state: 'attached' })
+    await w.evaluate(() => window.slint.clearBackground()); await w.evaluate(() => window.dispatchEvent(new Event('slint-bg'))); await w.locator('.bg-photo').waitFor({ state: 'detached' })
+  })
+  await step('address book: wrong-network address blocked, saved contact prefills Send', async () => {
+    const addr = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
+    await nav(w, 'Address book'); await w.getByLabel('Name', { exact: true }).fill('Alice')
+    await w.locator('select:has(option[value=testnet])').selectOption('testnet')
+    await w.getByLabel('Address', { exact: true }).fill('bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'); await w.getByText(/Sending to it would lose your funds|test network|main network/).first().waitFor()
+    assert.equal(await w.getByRole('button', { name: 'Add contact' }).isDisabled(), true)
+    await w.getByLabel('Address', { exact: true }).fill(addr); await w.getByRole('button', { name: 'Add contact' }).click(); await w.locator('.list-row', { hasText: 'Alice' }).waitFor()
+    await w.locator('.list-row', { hasText: 'Alice' }).getByRole('button', { name: 'Send' }).click(); await w.getByRole('dialog').waitFor()
+    assert.equal(await w.getByLabel('Recipient address').inputValue(), addr); await w.keyboard.press('Escape')
+  })
+  await step('TON: a 24-word TON phrase previews v4/v5 addresses and imports as a signing account', async () => {
+    const words = (await mnemonicNew(24)).join(' ')
+    await nav(w, 'Accounts'); await w.getByLabel('24-word TON recovery phrase').fill(words); await w.getByRole('button', { name: 'Show the matching addresses' }).click()
+    await w.getByText('Wallet v4 (common)').waitFor(); await w.getByText('Wallet v5 (newer)').waitFor()
+    await w.getByRole('button', { name: 'Import this wallet' }).click(); await w.locator('.list-row', { hasText: 'Imported TON' }).first().waitFor()
+    assert.ok((await w.locator('.list-row', { hasText: 'Imported TON' }).first().innerText()).includes('imported key'))
+  })
+  await step('litecoin and TON accounts can be added', async () => {
+    await w.getByRole('button', { name: '+ Litecoin' }).first().click(); await w.locator('.list-row', { hasText: 'Litecoin 2' }).first().waitFor()
   })
   await app.close()
 }

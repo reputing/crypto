@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Coins, History, Layers, LayoutGrid, Lock, Moon, Palette, Plug, ShieldCheck, Sun } from 'lucide-react'
+import { BookUser, Coins, History, Layers, LayoutGrid, Lock, Moon, Palette, Plug, ShieldCheck, Sun } from 'lucide-react'
 import cat from './assets/slint-logo.png'
 import { NAV_ITEMS, usePrefs } from './prefs'
+import { Avatar, useProfile } from './settingsui'
 
-const ICONS: Record<string, typeof Coins> = { portfolio: LayoutGrid, assets: Coins, activity: History, connections: Plug, accounts: Layers, customize: Palette, settings: ShieldCheck }
+const ICONS: Record<string, typeof Coins> = { portfolio: LayoutGrid, assets: Coins, activity: History, connections: Plug, accounts: Layers, contacts: BookUser, customize: Palette, settings: ShieldCheck }
 
 /**
  * Dynamic sidebar: hidden (peeks when you touch the left edge or focus it), rail (icons) or expanded (labels).
@@ -11,6 +12,7 @@ const ICONS: Record<string, typeof Coins> = { portfolio: LayoutGrid, assets: Coi
  */
 export function Sidebar({ page, setPage, pending, onLock, locked, preview }: { page: string; setPage: (p: string) => void; pending: number; onLock: () => void; locked: boolean; preview: boolean }) {
   const { p, set } = usePrefs()
+  const profile = useProfile(preview)
   const [peek, setPeek] = useState(false)
   const ref = useRef<HTMLElement>(null)
   const order = [...p.navOrder, ...NAV_ITEMS.map(n => n.id).filter(id => !p.navOrder.includes(id))] // items added in newer versions appear for existing users
@@ -30,6 +32,7 @@ export function Sidebar({ page, setPage, pending, onLock, locked, preview }: { p
         onBlur={e => { if (p.sidebar === 'hidden' && !e.currentTarget.contains(e.relatedTarget as Node)) setPeek(false) }}>
         <div className={`panel side-inner ${expanded ? 'open' : 'closed'} nodrag`}>
           <div className="side-brand"><img src={cat} alt="" width={34} height={34}/><span className="lbl">Slint</span></div>
+          {profile?.name && <div className="side-me" title={profile.name}><Avatar profile={profile} size={26}/><span className="lbl">{profile.name}</span></div>}
           <nav aria-label="Main" className="side-nav" style={{ ['--i' as string]: idx, ['--n' as string]: items.length }}>
             <i className="side-glide" aria-hidden="true"/>
             {items.map(n => {

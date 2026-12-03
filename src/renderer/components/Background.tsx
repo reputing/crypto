@@ -10,9 +10,18 @@ const RIBBONS: { d: string; w: number; o: number; c?: 'a' | 'b' | 'c' }[] = [
   { d: 'M300 790 C 420 770 540 780 690 790', w: 40, o: .35, c: 'b' }
 ]
 const LINES = ['M-20 108 C 60 76 150 40 250 12 S 330 -16 380 -30', 'M830 782 C 920 734 1010 700 1100 684 S 1180 658 1230 634', 'M530 62 C 660 52 790 62 910 30 S 1080 0 1200 -22', 'M1000 770 C 1050 726 1110 706 1190 704', 'M-30 632 C 60 682 170 726 330 778']
-export function Background() {
+import { useEffect, useState } from 'react'
+export function Background({ active }: { active: boolean }) {
+  const [photo, setPhoto] = useState<string | null>(null)
+  useEffect(() => {
+    if (!active) { setPhoto(null); return }
+    const load = () => void window.slint.getBackground().then(setPhoto).catch(() => setPhoto(null))
+    load(); window.addEventListener('slint-bg', load); return () => window.removeEventListener('slint-bg', load)
+  }, [active])
   return (
-    <svg className="bg-folds" viewBox="0 0 1164 759" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <>
+    {photo && <div className="bg-photo" aria-hidden="true" style={{ backgroundImage: `url(${photo})` }}/>}
+    <svg className="bg-folds" style={photo ? { opacity: 0.3 } : undefined} viewBox="0 0 1164 759" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs>
         <radialGradient id="fm" cx=".45" cy=".45" r=".85"><stop offset="0" stopColor="var(--fold-mid)"/><stop offset="1" stopColor="var(--fold-base)"/></radialGradient>
         <filter id="fb1" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="15"/></filter>
@@ -24,5 +33,6 @@ export function Background() {
         <g filter="url(#fb2)" stroke="var(--fold-sheen)" strokeWidth="1.4" opacity=".5">{LINES.map((d, i) => <path key={i} d={d}/>)}</g>
       </g>
     </svg>
+    </>
   )
 }

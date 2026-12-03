@@ -22,15 +22,16 @@ export interface Prefs {
   chartStyle: 'smooth' | 'straight' | 'steps'
   chartFill: boolean
   range: RangeKey
+  bgDim: number; bgBlur: number     // custom background picture
 }
 export const NAV_ITEMS = [
   { id: 'portfolio', label: 'Portfolio' }, { id: 'assets', label: 'Assets' }, { id: 'activity', label: 'Activity' }, { id: 'connections', label: 'Connections' },
-  { id: 'accounts', label: 'Accounts' }, { id: 'customize', label: 'Customize' }, { id: 'settings', label: 'Security' }
+  { id: 'accounts', label: 'Accounts' }, { id: 'contacts', label: 'Address book' }, { id: 'customize', label: 'Customize' }, { id: 'settings', label: 'Security' }
 ] as const
 export const DEFAULTS: Prefs = {
   theme: 'blackberry', accent: '', blur: 14, glass: 1, radius: 'modest', density: 'comfortable', fontScale: 1, motion: 'full',
   clasp: true, charm: true, folds: 1, sidebar: 'hidden', navOrder: NAV_ITEMS.map(n => n.id), navHidden: [], layout: 'comfortable', hideBalance: false, hiddenAssets: [],
-  currency: 'USD', env: 'mainnet', chartStyle: 'smooth', chartFill: true, range: '30D'
+  currency: 'USD', env: 'mainnet', chartStyle: 'smooth', chartFill: true, range: '30D', bgDim: 35, bgBlur: 0
 }
 const KEY = 'slint.prefs.v1'
 const load = (): Prefs => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return DEFAULTS } }
@@ -49,6 +50,7 @@ export function PrefsProvider({ children, fixed }: { children: ReactNode; fixed?
     r.style.setProperty('--font-scale', String(p.fontScale)); r.style.setProperty('--folds', String(p.folds))
     const L = { compact: [1120, 780], comfortable: [1280, 830], wide: [1560, 960], full: [100000, 100000] }[p.layout] ?? [1280, 830]
     r.style.setProperty('--stage-w', `${L[0]}px`); r.style.setProperty('--stage-h', `${L[1]}px`)
+    r.style.setProperty('--bg-dim', String(p.bgDim / 100)); r.style.setProperty('--bg-blur', `${p.bgBlur}px`)
     if (p.accent) r.style.setProperty('--accent-user', p.accent); else r.style.removeProperty('--accent-user')
     try { localStorage.setItem(KEY, JSON.stringify(p)) } catch { /* storage unavailable */ }
   }, [p])

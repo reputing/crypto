@@ -14,12 +14,14 @@ export function Dialog({ title, onClose, children, wide, footer }: { title: stri
       if (e.key === 'Escape') { e.stopPropagation(); closeRef.current(); return }
       if (e.key !== 'Tab') return
       const f = focusables(); if (!f.length) return
+      if (!el.contains(document.activeElement)) { f[0].focus(); e.preventDefault(); return }
       const first = f[0], last = f[f.length - 1]
       if (e.shiftKey && document.activeElement === first) { last.focus(); e.preventDefault() }
       else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault() }
     }
-    el.addEventListener('keydown', key)
-    return () => { el.removeEventListener('keydown', key); prev?.focus?.() }
+    // On the document, not the dialog: if the focused button becomes disabled focus falls to <body> and Esc must still close.
+    document.addEventListener('keydown', key)
+    return () => { document.removeEventListener('keydown', key); prev?.focus?.() }
   }, [])
   return (
     <div className="scrim nodrag" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
