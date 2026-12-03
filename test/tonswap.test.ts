@@ -97,3 +97,13 @@ describe('TON swap service', () => {
     void TON_NATIVE
   })
 })
+
+import { withRetry } from '../src/core/providers/stonfi'
+describe('withRetry', () => {
+  const noSleep = async () => {}
+  it('rides out rate limits and server errors, but not a definite refusal', async () => {
+    let n = 0; expect(await withRetry(async () => { if (++n < 3) throw new Error('HTTP 429 from toncenter.com'); return 'ok' }, 6, 1, noSleep)).toBe('ok'); expect(n).toBe(3)
+    let m = 0; await expect(withRetry(async () => { m++; throw new Error('HTTP 404 from somewhere') }, 6, 1, noSleep)).rejects.toThrow(/404/); expect(m).toBe(1)
+    let k = 0; await expect(withRetry(async () => { k++; throw new Error('HTTP 503 down') }, 4, 1, noSleep)).rejects.toThrow(/503/); expect(k).toBe(4)
+  })
+})

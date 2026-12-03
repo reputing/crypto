@@ -38,9 +38,21 @@ export async function swapStatus(p: { routerAddress: string; owner: string; quer
   return r.exitCode === 'swap_ok' || r.exitCode === 'swap_ok_ref' ? 'ok' : 'refunded'
 }
 
+/** Retries transient failures (rate limits, timeouts, 5xx) with growing pauses. Real refusals (other 4xx) are not retried. */
+export async function withRetry<T>(fn: () => Promise<T>, tries = 6, pauseMs = 1300, sleep = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<T> {
+  let last: unknown
+  for (let i = 0; i < tries; i++) {
+    try { return await fn() } catch (e) {
+      last = e; const m = String((e as Error)?.message ?? e)
+      if (/\b4(0[0-8]|1\d|2[0-8])\b/.test(m) && !/429|408/.test(m)) break   // a definite refusal: do not hammer
+      if (i < tries - 1) await sleep(pauseMs * (i + 1))
+    }
+  }
+  throw last
+}
 /** Builds the unsigned wallet message with the SDK, over a healthy toncenter endpoint (the SDK reads jetton wallet addresses on-chain). */
 export async function buildSwapMessage(p: { sim: TonSim; mode: SwapMode; user: string; offer: string; ask: string; units: bigint; minAsk: bigint; queryId: bigint }): Promise<SwapMsg> {
-  return pools.get('ton').run(async url => {
+  return withRetry(() => pools.get('ton').run(async url => {
     const client = new TonClient({ endpoint: `${url}/v2/jsonRPC` })
     const dex = dexFactory(p.sim.router as never) as any
     const router = client.open(dex.Router.create(p.sim.router.address))
@@ -50,7 +62,7 @@ export async function buildSwapMessage(p: { sim: TonSim; mode: SwapMode; user: s
       : p.mode === 't2j' ? await router.getSwapTonToJettonTxParams({ ...common, askJettonAddress: p.ask, offerAmount: p.units })
       : await router.getSwapJettonToJettonTxParams({ ...common, offerJettonAddress: p.offer, askJettonAddress: p.ask, offerAmount: p.units })
     return { to: tx.to.toString(), value: BigInt(tx.value), body: tx.body as Cell }
-  }, { timeoutMs: 20_000 })
+  }, { timeoutMs: 20_000 }))
 }
 
 const same = (a: Address | null | undefined, b: string) => { try { return !!a && a.equals(Address.parse(b)) } catch { return false } }

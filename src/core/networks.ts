@@ -49,7 +49,7 @@ export const NETS: NetDef[] = [
     rpcs: ['https://api.devnet.solana.com'], explorer: 'https://explorer.solana.com' },
 
   { key: 'ton', family: 'ton', env: 'mainnet', label: 'TON', native: { symbol: 'TON', name: 'Toncoin', decimals: 9, dp: 8, cc: 'TON', color: '#0098ea' },
-    rpcs: ['https://toncenter.com/api', 'https://ton.access.orbs.network/route/1/mainnet/toncenter-api'], explorer: 'https://tonviewer.com' },
+    rpcs: ['https://toncenter.com/api'], explorer: 'https://tonviewer.com' },
   { key: 'ton-testnet', family: 'ton', env: 'testnet', label: 'TON Testnet', native: { symbol: 'TON', name: 'Toncoin', decimals: 9, dp: 8, cc: null, color: '#0098ea' },
     rpcs: ['https://testnet.toncenter.com/api'], explorer: 'https://testnet.tonviewer.com' }
 ]
