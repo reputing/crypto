@@ -12,3 +12,11 @@ describe('shop links', () => {
     expect(() => bitrefillUrl('home', 'gb', 'a&redirect=https://evil.example')).toThrow(/referral/); expect(() => bitrefillUrl('nope' as never, 'gb', '')).toThrow()
   })
 })
+
+import { allowShopNav } from '../src/core/shop'
+describe('embedded shop window navigation policy', () => {
+  it('allows only https bitrefill.com pages', () => {
+    for (const ok of ['https://www.bitrefill.com/gb/en/', 'https://bitrefill.com/x', 'https://api.bitrefill.com/v1']) expect(allowShopNav(ok), ok).toBe(true)
+    for (const bad of ['http://www.bitrefill.com/', 'https://bitrefill.com.evil.example/', 'https://evilbitrefill.com/', 'https://user:pw@www.bitrefill.com/', 'file:///etc/passwd', 'javascript:alert(1)', 'not a url']) expect(allowShopNav(bad), bad).toBe(false)
+  })
+})

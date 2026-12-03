@@ -10,8 +10,8 @@ const SECTIONS = [
 ] as const
 
 /**
- * Shop: spend crypto on everyday things through Bitrefill. Slint's renderer cannot load remote pages (that is a security
- * rule, not a gap), so these open Bitrefill in your own browser. At checkout Bitrefill shows a crypto address and amount:
+ * Shop: spend crypto on everyday things through Bitrefill. Slint's own window never loads remote pages (a security rule),
+ * so Bitrefill opens in a small separate window that is locked to bitrefill.com and cannot reach the wallet. At checkout Bitrefill shows a crypto address and amount:
  * come back here, press Send, and pay it from your wallet like any other transfer, reviewed and confirmed as usual.
  */
 export function ShopPage({ preview }: { preview: boolean }) {
@@ -27,7 +27,7 @@ export function ShopPage({ preview }: { preview: boolean }) {
         <div className="cust-grid">
           {SECTIONS.map(s => (
             <div className="cust-card" key={s.id}><h3><s.Ic size={18} style={{ verticalAlign: '-3px', marginRight: 6 }}/>{s.title}</h3><p className="muted" style={{ marginTop: 0 }}>{s.text}</p>
-              <button className="btn-primary" onClick={() => open(s.id)}>Open in browser</button></div>
+              <button className="btn-primary" onClick={() => open(s.id)}>Open Bitrefill</button></div>
           ))}
         </div>
         {err && <div className="err" role="alert">{err}</div>}

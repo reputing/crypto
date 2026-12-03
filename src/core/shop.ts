@@ -16,3 +16,8 @@ export function bitrefillUrl(section: ShopSection, country: string, ref: string)
   if (ref) { if (!/^[A-Za-z0-9_-]{2,40}$/.test(ref)) throw new Error('Invalid referral code'); u.searchParams.set('ref', ref) }
   return u.toString()
 }
+
+/** Navigation policy for the embedded shop window: https pages on bitrefill.com and its subdomains only. Everything else is refused, never opened. */
+export function allowShopNav(raw: string): boolean {
+  try { const u = new URL(raw); return u.protocol === 'https:' && !u.username && !u.password && (u.hostname === 'bitrefill.com' || u.hostname.endsWith('.bitrefill.com')) } catch { return false }
+}

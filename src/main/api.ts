@@ -28,7 +28,7 @@ const Str = (max = 200) => z.string().max(max)
 export interface ApiDeps {
   svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapFacade; updater: UpdaterService; version: string; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
   files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; cross: CrossChainService; watch: WatchService
-  win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void
+  win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void; openShop: (u: string) => void
 }
 type Handler = (...a: unknown[]) => unknown | Promise<unknown>
 
@@ -106,7 +106,7 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     panicSet: w(z.tuple([Str(40)]), ([k]) => { d.panic.setKey(k); return { key: d.panic.accelerator } }),
     panicNow: w(none, () => { d.panic.trigger() }),
     shopInfo: () => ({ countries: SHOP_COUNTRIES, earns: !!SHOP.bitrefillRef }),
-    shopOpen: (...a) => { const [section, country] = z.tuple([z.enum(SHOP_SECTIONS), Str(2)]).parse(a); d.openExternal(bitrefillUrl(section, country, SHOP.bitrefillRef)) },
+    shopOpen: (...a) => { const [section, country] = z.tuple([z.enum(SHOP_SECTIONS), Str(2)]).parse(a); d.openShop(bitrefillUrl(section, country, SHOP.bitrefillRef)) },
     showExtensionFolder: () => { d.showItem(d.extensionDir) },
     winMinimize: () => { d.win()?.minimize() },
     winToggleMaximize: () => { const x = d.win(); if (!x) return false; if (x.isMaximized()) x.unmaximize(); else x.maximize(); return x.isMaximized() },
