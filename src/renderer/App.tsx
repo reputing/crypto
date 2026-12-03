@@ -14,6 +14,7 @@ import { Create, Import, Unlock, Welcome } from './auth'
 import { CoinsPage } from './coins'
 import { ShopPage } from './shop'
 import { SubWalletsPage, WatchPage } from './moneyui'
+import { PeoplePage } from './peopleui'
 import { BridgePage } from './bridgeui'
 import { EarnPage } from './earnui'
 import { BuyPage } from './buyui'
@@ -115,6 +116,7 @@ function Wallet({ preview, clean, accts, setAccts, onLock }: { preview: boolean;
   else if (page === 'earn') main = <EarnPage preview={preview} onStake={(f, t) => { localStorage.setItem('slint.swap.prefill', JSON.stringify({ from: f, to: t })); go('swap') }}/>
   else if (page === 'bridge') main = <BridgePage accts={accts} assets={assets} env={p.env} preview={preview} onChanged={() => void d.refresh(true)}/>
   else if (page === 'subwallets') main = <SubWalletsPage accts={accts} assets={assets} env={p.env} preview={preview} onChanged={() => void d.refresh(true)}/>
+  else if (page === 'people') main = <PeoplePage accts={accts} preview={preview} onWatched={setAccts} onTip={(fam, to) => { const a = assets.find(x => x.chain === fam && x.native && networks.find(n => n.key === x.network)?.env === 'mainnet') ?? null; setDlg({ kind: 'send', asset: a, to }) }}/>
   else if (page === 'watch') main = <WatchPage preview={preview}/>
   else if (page === 'swap') main = <SwapPage accts={accts} assets={assets} env={p.env} preview={preview} onChanged={() => void d.refresh(true)}/>
   else if (page === 'activity') main = <ActivityPage act={d.act} onRefresh={() => void d.refresh(true)} preview={preview} utc={preview}/>

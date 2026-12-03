@@ -29,7 +29,7 @@ export interface Prefs {
 }
 export const NAV_ITEMS = [
   { id: 'portfolio', label: 'Portfolio' }, { id: 'assets', label: 'Assets' }, { id: 'coins', label: 'All coins' }, { id: 'shop', label: 'Shop' }, { id: 'swap', label: 'Swap' }, { id: 'bridge', label: 'Cross-chain' }, { id: 'earn', label: 'Staking' }, { id: 'buy', label: 'Buy and sell' }, { id: 'pnl', label: 'Gains and taxes' }, { id: 'subwallets', label: 'Sub-wallets' }, { id: 'watch', label: 'Watchlist' }, { id: 'activity', label: 'Activity' }, { id: 'connections', label: 'Connections' },
-  { id: 'accounts', label: 'Accounts' }, { id: 'contacts', label: 'Address book' }, { id: 'customize', label: 'Customize' }, { id: 'settings', label: 'Security' }
+  { id: 'accounts', label: 'Accounts' }, { id: 'people', label: 'People' }, { id: 'contacts', label: 'Address book' }, { id: 'customize', label: 'Customize' }, { id: 'settings', label: 'Security' }
 ] as const
 export const DEFAULTS: Prefs = {
   theme: 'blackberry', accent: '', blur: 14, glass: 1, radius: 'modest', density: 'comfortable', fontScale: 1, motion: 'full',

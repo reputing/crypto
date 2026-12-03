@@ -18,6 +18,7 @@ import type { CrossChainService } from './crosschain'
 import type { PnlService } from './pnlservice'
 import type { DuressService } from './duress'
 import type { QuickUnlock } from './quick'
+import type { PeopleService } from './people'
 import type { WatchService } from './watch'
 import { buildExtraApi, type FilesPort } from './extra-api'
 import { validateAddress } from '../core/address'
@@ -28,11 +29,12 @@ import { SHOP } from '../shared/fees'
 const Env = z.enum(['mainnet', 'testnet'])
 const Cur = z.enum(['USD', 'EUR', 'GBP'])
 const Fam = z.enum(['bitcoin', 'litecoin', 'evm', 'solana', 'ton'])
+const PubAddrs = z.array(z.object({ family: Fam, address: z.string().max(120), label: z.string().max(40).optional() })).max(10)
 const Str = (max = 200) => z.string().max(max)
 
 export interface ApiDeps {
   svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapFacade; updater: UpdaterService; version: string; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
-  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; cross: CrossChainService; pnl: PnlService; duress: DuressService; quick: QuickUnlock; relaunchInto: (pw: string) => void; watch: WatchService
+  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; cross: CrossChainService; pnl: PnlService; duress: DuressService; quick: QuickUnlock; people: PeopleService; relaunchInto: (pw: string) => void; watch: WatchService
   win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void; openShop: (u: string) => void
 }
 type Handler = (...a: unknown[]) => unknown | Promise<unknown>
@@ -116,6 +118,15 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     subDelete: w(z.tuple([Str(64)]), ([id]) => svc.deleteSubPlan(id)),
     subView: w(z.tuple([Str(64)]), ([id]) => d.sub.view(id)),
     subRun: w(z.tuple([Str(64), z.enum(['topup', 'collect'])]), ([id, m]) => d.sub.run(id, m)),
+    peopleGet: w(none, () => d.people.state()),
+    peopleLookup: w(z.tuple([Str(40)]), ([h]) => d.people.lookup(h)),
+    peopleSearch: w(z.tuple([Str(40)]), ([q]) => d.people.search(q)),
+    peopleClaim: w(z.tuple([Str(40), Str(40), Str(200), PubAddrs]), ([h, n, b, a]) => d.people.claim(h, n, b, a)),
+    peopleUpdate: w(z.tuple([Str(40), Str(200), PubAddrs]), ([n, b, a]) => d.people.update(n, b, a)),
+    peopleRelease: w(none, () => d.people.release()),
+    peopleFollow: w(z.tuple([Str(40)]), ([h]) => d.people.follow(h)),
+    peopleUnfollow: w(z.tuple([Str(40)]), ([h]) => d.people.unfollow(h)),
+    peopleTrust: w(z.tuple([Str(40)]), ([h]) => d.people.trustNewKey(h)),
     watchGet: w(none, () => d.watch.get()),
     watchAdd: w(z.tuple([Str(12)]), ([t]) => d.watch.addWatch(t)),
     watchDrop: w(z.tuple([Str(12)]), ([t]) => d.watch.removeWatch(t)),

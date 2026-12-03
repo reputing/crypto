@@ -32,6 +32,7 @@ const ROWS: [string, string, string, string, string, string, string][] = [
   ['Activity', 'Actividad', 'Atividade', 'Etkinlik', 'Активность', 'Activité', 'Aktivität'],
   ['Connections', 'Conexiones', 'Conexões', 'Bağlantılar', 'Подключения', 'Connexions', 'Verbindungen'],
   ['Accounts', 'Cuentas', 'Contas', 'Hesaplar', 'Счета', 'Comptes', 'Konten'],
+  ['People', 'Personas', 'Pessoas', 'Kişiler', 'Люди', 'Personnes', 'Personen'],
   ['Address book', 'Libreta de direcciones', 'Agenda de endereços', 'Adres defteri', 'Адресная книга', 'Carnet d’adresses', 'Adressbuch'],
   ['Customize', 'Personalizar', 'Personalizar', 'Özelleştir', 'Настройки вида', 'Personnaliser', 'Anpassen'],
   ['Security', 'Seguridad', 'Segurança', 'Güvenlik', 'Безопасность', 'Sécurité', 'Sicherheit'],

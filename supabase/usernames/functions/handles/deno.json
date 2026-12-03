@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "@noble/curves/ed25519.js": "npm:@noble/curves@2.4.0/ed25519.js",
+    "@noble/hashes/utils.js": "npm:@noble/hashes@2.4.0/utils.js",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2"
+  }
+}

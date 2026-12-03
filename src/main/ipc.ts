@@ -8,7 +8,7 @@ export const CHANNELS = [
   'contacts', 'contactSave', 'contactDelete', 'customTokens', 'customTokenAdd', 'customTokenRemove', 'rpcGet', 'rpcSet', 'backupExport', 'backupImport', 'tonPreview', 'tonImport', 'keyPreview', 'keyImport', 'removeAccount', 'networks', 'settingsGet', 'settingsSet', 'riskRate',
   'updateGet', 'updateCheck', 'updateDownload', 'updateInstall', 'updateAuto',
   'dappStatus', 'dappCreatePairing', 'dappResetPairing', 'dappSessions', 'dappDisconnect', 'dappPending', 'dappApprove', 'dappReject', 'showExtensionFolder',
-  'securityGet', 'securitySet', 'heldList', 'heldCancel', 'panicGet', 'panicSet', 'panicNow', 'subList', 'subSave', 'subDelete', 'subView', 'subRun', 'watchGet', 'watchAdd', 'watchDrop', 'alertAdd', 'alertDrop', 'watchQuotes', 'shopInfo', 'shopOpen',
+  'securityGet', 'securitySet', 'heldList', 'heldCancel', 'panicGet', 'panicSet', 'panicNow', 'subList', 'subSave', 'subDelete', 'subView', 'subRun', 'peopleGet', 'peopleLookup', 'peopleSearch', 'peopleClaim', 'peopleUpdate', 'peopleRelease', 'peopleFollow', 'peopleUnfollow', 'peopleTrust', 'watchGet', 'watchAdd', 'watchDrop', 'alertAdd', 'alertDrop', 'watchQuotes', 'shopInfo', 'shopOpen',
   'winMinimize', 'winToggleMaximize', 'winClose', 'openExplorer'
 ] as const
 export type Channel = (typeof CHANNELS)[number]

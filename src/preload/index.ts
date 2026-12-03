@@ -10,6 +10,10 @@ export interface Profile { name: string; avatar: { kind: 'preset'; id: string } 
 export interface Contact { id: string; name: string; family: string; network: Env; address: string; note?: string }
 export interface CustomToken { net: string; address: string; symbol: string; name: string; decimals: number }
 
+export interface PublicAddr { family: 'bitcoin' | 'litecoin' | 'evm' | 'solana' | 'ton'; address: string; label?: string }
+export interface PersonProfile { handle: string; display: string; bio: string; addresses: PublicAddr[]; pubkey: string }
+export interface PeopleState { configured: boolean; mine: PersonProfile | null; following: { handle: string; pubkey: string }[] }
+export interface PersonLookup { profile: PersonProfile; keyChanged: boolean; following: boolean; you: boolean }
 export interface WatchState { watchlist: string[]; alerts: { id: string; ticker: string; dir: 'above' | 'below'; price: number; createdAt: number; firedAt?: number; firedPrice?: number }[] }
 const call = async <T = any>(ch: Channel, ...a: unknown[]): Promise<T> => {
   const r = await ipcRenderer.invoke(`slint:${ch}`, ...a)
@@ -130,6 +134,15 @@ const api = {
   subDelete: (id: string) => call<SubPlan[]>('subDelete', id),
   subView: (id: string) => call<SubView>('subView', id),
   subRun: (id: string, mode: 'topup' | 'collect') => call<SubResult[]>('subRun', id, mode),
+  peopleGet: () => call<PeopleState>('peopleGet'),
+  peopleLookup: (h: string) => call<PersonLookup | null>('peopleLookup', h),
+  peopleSearch: (q: string) => call<{ handle: string; display: string }[]>('peopleSearch', q),
+  peopleClaim: (h: string, name: string, bio: string, a: PublicAddr[]) => call<PeopleState>('peopleClaim', h, name, bio, a),
+  peopleUpdate: (name: string, bio: string, a: PublicAddr[]) => call<PeopleState>('peopleUpdate', name, bio, a),
+  peopleRelease: () => call<PeopleState>('peopleRelease'),
+  peopleFollow: (h: string) => call<PeopleState>('peopleFollow', h),
+  peopleUnfollow: (h: string) => call<PeopleState>('peopleUnfollow', h),
+  peopleTrust: (h: string) => call<PeopleState>('peopleTrust', h),
   watchGet: () => call<WatchState>('watchGet'),
   watchAdd: (t: string) => call<WatchState>('watchAdd', t),
   watchDrop: (t: string) => call<WatchState>('watchDrop', t),

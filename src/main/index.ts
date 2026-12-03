@@ -20,6 +20,8 @@ import { DuressService } from './duress'
 import { QuickUnlock } from './quick'
 import { openShopWindow } from './shopwin'
 import { WatchService } from './watch'
+import { PeopleService } from './people'
+import { HANDLES } from '../shared/handles-config'
 import { buildApi } from './api'
 import type { FilesPort } from './extra-api'
 import { CHANNELS } from './ipc'
@@ -55,6 +57,7 @@ const sub = new SubWalletService(svc, portfolio, send)
 const cross = new CrossChainService(svc, send)
 const pnl = new PnlService(svc, activity, prices)
 const watch = new WatchService(state, prices)
+const people = new PeopleService(state, HANDLES, () => svc._seed())
 const quick = new QuickUnlock(path.join(app.getPath('userData'), 'quick'), svc, {
   available: () => preview === 'off' && !inDecoy && safeStorage.isEncryptionAvailable(), encrypt: s => safeStorage.encryptString(s), decrypt: b => safeStorage.decryptString(b),
   get biometric() { return process.platform === 'darwin' && systemPreferences.canPromptTouchID() ? () => systemPreferences.promptTouchID('unlock Slint') : null }
@@ -133,7 +136,7 @@ app.whenReady().then(() => {
     cb({ responseHeaders: { ...d.responseHeaders, ...(isDev ? {} : { 'Content-Security-Policy': [CSP] }) } }))
 
   const applyRpc = () => { try { setCustomRpc(svc.rpcOverrides()) } catch { setCustomRpc({}) } }
-  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, sub, watch, cross, pnl, duress, quick, relaunchInto: pw => { process.env.SLINT_PROFILE = 'duress'; process.env.SLINT_DURESS_PW = pw; app.relaunch(); setTimeout(() => app.exit(0), 30) }, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u), openShop: u => openShopWindow(u, win) })
+  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, sub, watch, cross, pnl, duress, quick, people, relaunchInto: pw => { process.env.SLINT_PROFILE = 'duress'; process.env.SLINT_DURESS_PW = pw; app.relaunch(); setTimeout(() => app.exit(0), 30) }, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u), openShop: u => openShopWindow(u, win) })
   for (const ch of CHANNELS) {
     ipcMain.handle(`slint:${ch}`, async (e, ...args: unknown[]) => {
       if (!trustedSender(e)) throw new Error('Untrusted sender')
