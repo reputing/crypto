@@ -10,6 +10,8 @@ export interface Profile { name: string; avatar: { kind: 'preset'; id: string } 
 export interface Contact { id: string; name: string; family: string; network: Env; address: string; note?: string }
 export interface CustomToken { net: string; address: string; symbol: string; name: string; decimals: number }
 
+export interface NftItem { id: string; standard: 'ERC-721' | 'ERC-1155' | 'TON'; network: string; contract: string; tokenId: string; name: string; collection: string; amount: string; image: string | null; spam: boolean; owner: string }
+export interface NftList { items: NftItem[]; errors: string[]; sendable: Record<string, string> }
 export interface PublicAddr { family: 'bitcoin' | 'litecoin' | 'evm' | 'solana' | 'ton'; address: string; label?: string }
 export interface PersonProfile { handle: string; display: string; bio: string; addresses: PublicAddr[]; pubkey: string }
 export interface PeopleState { configured: boolean; mine: PersonProfile | null; following: { handle: string; pubkey: string }[] }
@@ -134,6 +136,9 @@ const api = {
   subDelete: (id: string) => call<SubPlan[]>('subDelete', id),
   subView: (id: string) => call<SubView>('subView', id),
   subRun: (id: string, mode: 'topup' | 'collect') => call<SubResult[]>('subRun', id, mode),
+  nftList: (env: 'mainnet' | 'testnet') => call<NftList>('nftList', env),
+  nftImage: (url: string) => call<string | null>('nftImage', url),
+  nftPrepare: (p: { accountId: string; network: string; standard: 'ERC-721' | 'ERC-1155' | 'TON'; contract: string; tokenId: string; to: string; amount?: string; label?: string }) => call<SendReview>('nftPrepare', p),
   peopleGet: () => call<PeopleState>('peopleGet'),
   peopleLookup: (h: string) => call<PersonLookup | null>('peopleLookup', h),
   peopleSearch: (q: string) => call<{ handle: string; display: string }[]>('peopleSearch', q),

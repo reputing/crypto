@@ -8,7 +8,8 @@ import type { WalletService } from './service'
 import type { ActivityService } from './activity'
 import type { SendGate } from './limits'
 import { checkRecipient, guardWarnings, type TrustedSets } from '../core/guard'
-import { Rejected, prepReplace, prepEvm, prepSolana, prepTon, prepUtxo, realPorts, type Ctx, type Ports, type PrepareParams, type PreparedTx, type TokenRef } from './send-adapters'
+import { tonNftOwner } from './nft'
+import { Rejected, prepReplace, prepEvm, prepEvmNft, prepTonNft, type NftPrepare, prepSolana, prepTon, prepUtxo, realPorts, type Ctx, type Ports, type PrepareParams, type PreparedTx, type TokenRef } from './send-adapters'
 
 const REVIEW_TTL = 2 * 60_000
 interface Stored { review: SendReview; prepared: PreparedTx; accountId: string; net: string; state: 'ready' | 'submitting' | 'done' | 'invalid'; holdId?: string }
@@ -67,6 +68,22 @@ export class SendService {
     const held = this.gate && guard.known !== 'own' ? await this.gate.check(p, review) : {}
     if (held.requestId) review.released = true
     this.reviews.set(review.id, { review, prepared, accountId: acct.id, net: n.key, state: 'ready', holdId: held.requestId })
+    return review
+  }
+
+  /** Owner lookup for TON collectibles (indexer). Replaceable in tests. */
+  nftOwner: (net: string, item: string) => Promise<string | null> = tonNftOwner
+
+  /** Send a collectible. Same review, address-poisoning guard and confirm step as any send; the spending limit does not apply (an NFT has no fixed price). */
+  async prepareNft(p: NftPrepare): Promise<SendReview> {
+    const acct = this.svc._account(p.accountId)
+    if (acct.kind === 'watch') throw new Error('Watch-only accounts cannot sign')
+    const n = NET_BY_KEY[p.network]; if (!n || n.family !== acct.family || n.env !== acct.network) throw new Error('Account and network do not match')
+    const ctx: Ctx = { ports: this.ports, clientFor: this.clientFor, seed: (id: string) => this.svc._seed(id), key: id => this.svc._privateKey(id), customTokens: this.customTokens, now: this.now }
+    const prepared = n.family === 'evm' ? await prepEvmNft(ctx, p, acct, n) : n.family === 'ton' ? await prepTonNft(ctx, p, acct, n, this.nftOwner) : (() => { throw new Error('Collectibles can be sent on Ethereum networks and TON') })()
+    const review: SendReview = { ...prepared.review, id: randomUUID(), expiresAt: this.now() + REVIEW_TTL }
+    const guard = checkRecipient(review.to, this.trusted(n.family, n.env)); review.guard = guard; review.warnings = [...review.warnings, ...guardWarnings(guard)]
+    this.reviews.set(review.id, { review, prepared, accountId: acct.id, net: n.key, state: 'ready' })
     return review
   }
 

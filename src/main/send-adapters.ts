@@ -8,11 +8,12 @@ import { utxoPath } from '../core/wallet'
 import { HttpError } from '../core/providers/pool'
 import { RpcFailure, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, esplora, pools, solRpc, tonBalances, tonSendBoc, tonV2, tonV3 } from '../core/providers/chains'
 import { postText } from '../core/providers/pool'
-import { evmChainOf, prepareEvm, receiptStatus, signEvm, type Asset, type EvmClient, type UnsignedEvm } from '../core/chains/evm'
+import { evmChainOf, prepareEvm, receiptStatus, scaleEvmFees, signEvm, type Asset, type EvmClient, type UnsignedEvm } from '../core/chains/evm'
 import { UtxoError, buildAndSign, feeFor, pickFeeRate, planSpend, validateRecipient, type Utxo } from '../core/chains/utxo'
 import { SolanaError, buildTransfer, deriveAta, isValidSolAddress, mintExtensionProblem, signAndSerialize } from '../core/chains/solana'
 import { JETTON_GAS, NATIVE_FEE_ESTIMATE, TonError, buildTonTransfer, parseDest } from '../core/chains/ton'
 import { tonKeyPair } from '../core/wallet'
+import { NFT_ABI, encodeEvmNftTransfer, tonNftTransferBody } from '../core/nft'
 import type { AccountMeta } from './service'
 import type { LocalTx } from './activity'
 
@@ -370,6 +371,95 @@ export async function prepReplace(c: Ctx, acct: AccountMeta, n: NetDef, old: Loc
           note: mode === 'cancel' ? 'Cancellation of a pending transaction' : 'Speed-up of a pending transaction',
           params: { to: frozen.to, value: frozen.value.toString(), data: frozen.data, gas: frozen.gas.toString(), maxFeePerGas: frozen.maxFeePerGas.toString(), maxPriorityFeePerGas: frozen.maxPriorityFeePerGas.toString() } }
       }
+    }
+  }
+}
+
+// ================================================================= Collectibles (NFTs)
+export interface NftPrepare { accountId: string; network: string; standard: 'ERC-721' | 'ERC-1155' | 'TON'; contract: string; tokenId: string; to: string; amount?: string; label?: string }
+const NFT_GAS_FALLBACK = 150_000n
+
+/** ERC-721 / ERC-1155 transfer. Ownership is read from the contract itself, not from the indexer that listed the item. */
+export async function prepEvmNft(c: Ctx, p: NftPrepare, acct: AccountMeta, n: NetDef): Promise<PreparedTx> {
+  if (p.standard === 'TON') throw new Error('Not an Ethereum collectible')
+  const chain = evmChainOf(n.key); const client = c.clientFor(n.key)
+  const contract = getAddress(p.contract); const from = getAddress(acct.address); const to = getAddress(p.to.trim())
+  if (!/^\d{1,78}$/.test(p.tokenId)) throw new Error('Invalid token ID'); const id = BigInt(p.tokenId)
+  if (to.toLowerCase() === contract.toLowerCase()) throw new Error('Do not send a collectible to its own contract: it would be lost for good')
+  let amount = 1n
+  if (p.standard === 'ERC-721') {
+    const owner = await client.readContract({ address: contract, abi: NFT_ABI['ERC-721'], functionName: 'ownerOf', args: [id] }).catch(() => { throw new Error('Could not confirm who owns this item') }) as string
+    if (owner.toLowerCase() !== from.toLowerCase()) throw new Error('This account does not own that item (anymore)')
+  } else {
+    amount = BigInt(p.amount ?? '1'); if (amount <= 0n) throw new Error('Amount must be greater than zero')
+    const have = await client.readContract({ address: contract, abi: NFT_ABI['ERC-1155'], functionName: 'balanceOf', args: [from, id] }).catch(() => { throw new Error('Could not confirm how many you own') }) as bigint
+    if (have < amount) throw new Error(`This account owns only ${have} of that item`)
+  }
+  const data = encodeEvmNftTransfer(p.standard, from, to, id, amount)
+  const [balance, nonce, fees] = await Promise.all([client.getBalance({ address: from }), client.getTransactionCount({ address: from, blockTag: 'pending' }), client.estimateFeesPerGas()])
+  const rawMax = fees.maxFeePerGas ?? (fees as any).gasPrice; if (!rawMax) throw new Error('Fee estimate unavailable')
+  const { maxFeePerGas, maxPriorityFeePerGas } = scaleEvmFees(rawMax, fees.maxPriorityFeePerGas ?? 0n, 'normal')
+  let gas = NFT_GAS_FALLBACK; let simulation: SendReview['simulation'] = { status: 'unavailable', reason: 'Gas estimation did not run' }
+  try { gas = ((await client.estimateGas({ account: from, to: contract, value: 0n, data, nonce })) * 13n) / 10n; simulation = { status: 'ok' } }
+  catch (e) { const msg = (e as Error).message ?? ''; if (/revert|execution|not (the )?owner|receiver|transfer/i.test(msg)) throw new Error(`The network says this transfer would fail: ${msg.split('\n')[0].slice(0, 160)}`); simulation = { status: 'unavailable', reason: 'Could not simulate: provider error' } }
+  const maxFeeWei = gas * maxFeePerGas; if (maxFeeWei > balance) throw new Error(`Not enough ${chain.symbol} to pay the network fee`)
+  const tx = Object.freeze({ chainId: chain.chainId, from, to: contract, value: 0n, data, nonce, gas, maxFeePerGas, maxPriorityFeePerGas } as UnsignedEvm); const digest = ser(tx)
+  const gwei = (Number(tx.maxFeePerGas) / 1e9).toFixed(2); const label = p.label || 'Collectible'
+  const review = {
+    ...base(n, acct), to, symbol: 'NFT', contract, amountBase: amount.toString(), decimals: 0,
+    fees: [{ label: 'Network fee (max)', amountBase: maxFeeWei.toString(), decimals: 18, symbol: chain.symbol, note: `${gas} gas × up to ${gwei} gwei` }],
+    lines: [{ label: 'Item', value: label }, { label: 'Standard', value: p.standard }, { label: 'Token ID', value: p.tokenId, mono: true }, { label: 'Collection contract', value: contract, mono: true }, { label: 'Nonce', value: String(nonce) }],
+    warnings: ['A collectible sent to the wrong address cannot be recovered.'], simulation, chainId: chain.chainId, nonce
+  }
+  return {
+    review,
+    async guard() {
+      const [bal, nn] = await Promise.all([client.getBalance({ address: from }), client.getTransactionCount({ address: from, blockTag: 'pending' })])
+      if (nn !== tx.nonce) throw new Error('Account activity changed since review (nonce). Review again.')
+      if (bal < tx.gas * tx.maxFeePerGas) throw new Error('Balance no longer covers the network fee')
+    },
+    async sign() {
+      if (ser(tx) !== digest) throw new Error('Payload changed after review')
+      const key = c.key(acct.id); let s: { raw: Hex; hash: Hex }
+      try { s = await signEvm(key, tx as UnsignedEvm) } finally { key.fill(0) }
+      return { hash: s.hash, lookup: () => receiptStatus(client, s.hash), broadcast: async () => { await client.sendRawTransaction({ serializedTransaction: s.raw }) },
+        local: { hash: s.hash, accountId: acct.id, network: n.key, chain: 'evm', env: n.env, to, symbol: 'NFT', contract, amountBase: amount.toString(), decimals: 0, dp: 0, nonce: tx.nonce,
+          params: { to: tx.to, value: '0', data: tx.data, gas: tx.gas.toString(), maxFeePerGas: tx.maxFeePerGas.toString(), maxPriorityFeePerGas: tx.maxPriorityFeePerGas.toString() } } }
+    }
+  }
+}
+
+/** TON NFT: a message to the item contract itself (TEP-62). The owner is re-checked with the indexer first; the contract also refuses a non-owner. */
+export async function prepTonNft(c: Ctx, p: NftPrepare, acct: AccountMeta, n: NetDef, ownerOf: (net: string, item: string) => Promise<string | null>): Promise<PreparedTx> {
+  if (p.standard !== 'TON') throw new Error('Not a TON collectible')
+  const dest = parseDest(p.to, n.env); let item: Address; try { item = Address.parse(p.contract) } catch { throw new TonError('That is not a valid NFT address') }
+  const owner = await ownerOf(n.key, item.toRawString()).catch(() => { throw new TonError('Could not confirm who owns this item') })
+  if (!owner || !sameTon(owner, acct.address)) throw new TonError('This account does not own that item (anymore)')
+  if (dest.address.equals(item)) throw new TonError('Do not send a collectible to its own address')
+  const [info, held] = await Promise.all([c.ports.tonInfo(n.key, acct.address), c.ports.tonBalances(n.key, acct.address)])
+  if (info.state === 'frozen') throw new TonError('This TON wallet is frozen and cannot send')
+  const cost = JETTON_GAS + NATIVE_FEE_ESTIMATE
+  if (held.native < cost) throw new TonError(`Sending a collectible on TON needs about ${Number(cost) / 1e9} TON for network fees. This wallet has ${Number(held.native) / 1e9} TON.`)
+  const toText = dest.address.toString({ bounceable: false, testOnly: n.env === 'testnet' })
+  const review = {
+    ...base(n, acct), to: toText, symbol: 'NFT', contract: item.toString({ bounceable: true, testOnly: n.env === 'testnet' }), amountBase: '1', decimals: 0,
+    fees: [{ label: 'Network fee (about, unused part returns)', amountBase: cost.toString(), decimals: 9, symbol: n.native.symbol }],
+    lines: [{ label: 'Item', value: p.label || 'Collectible' }, { label: 'NFT address', value: item.toString({ bounceable: true, testOnly: n.env === 'testnet' }), mono: true }],
+    warnings: ['A collectible sent to the wrong address cannot be recovered.'], simulation: { status: 'none' as const }
+  }
+  return {
+    review,
+    async guard() { const now = await c.ports.tonInfo(n.key, acct.address); if (now.seqno !== info.seqno) throw new Error('Account activity changed since review (sequence number). Review again.') },
+    async sign() {
+      const seed = c.key(acct.id); const kp = tonKeyPair(seed); seed.fill(0)
+      const me = Address.parse(acct.address)
+      const built = buildTonTransfer({ variant: acct.variant ?? 'v4r2', env: n.env, publicKey: kp.publicKey, secretKey: kp.secretKey, seqno: info.seqno, to: toText, amount: 0n,
+        raw: { to: item.toString(), value: JETTON_GAS, bounce: true, body: tonNftTransferBody(dest.address, me) } })
+      kp.secretKey.fill(0)
+      if (!sameTon(built.from, acct.address)) throw new TonError('Key does not match the paying account')
+      return { hash: built.messageHash, lookup: () => c.ports.tonMessage(n.key, built.messageHash),
+        broadcast: async () => { try { await c.ports.tonSendBoc(n.key, built.boc) } catch (e) { throw refusal(e) ?? e } },
+        local: { hash: built.messageHash, accountId: acct.id, network: n.key, chain: 'ton', env: n.env, to: toText, symbol: 'NFT', contract: review.contract, amountBase: '1', decimals: 0, dp: 0 } }
     }
   }
 }
