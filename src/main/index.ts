@@ -64,6 +64,8 @@ const updater = new UpdaterService(state, app.getVersion(), updaterPort, s => wi
 const notify = new NotifyService(state, portfolio, activity, risk)
 const rpc = (env: 'mainnet' | 'testnet', method: string, params: unknown[]) => evmClient(env === 'mainnet' ? 'ethereum' : 'sepolia').request({ method, params } as never)
 const dapp = new DappService(state, svc, activity, clientFor, rpc as never)
+// A connected site must not be a way around the spending limit: a send above it has to be made from the Send page, which has the waiting period.
+dapp.valueGuard = async wei => { const { enabled, usd } = svc.security().sendLimit; if (!enabled) return null; const v = await portfolio.usdValue('ethereum', undefined, wei.toString(), 18).catch(() => null); return v === null || v >= usd ? `This is above your spending limit (or could not be priced). Send it from Slint's Send page, which has the waiting period you chose.` : null }
 const bridge = preview === 'off' ? new Bridge(path.join(app.getPath('userData'), 'bridge'), dapp) : null
 const extensionDir = app.isPackaged ? path.join(process.resourcesPath, 'extension') : path.join(app.getAppPath(), 'extension')
 

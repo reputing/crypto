@@ -215,6 +215,8 @@ export class DappService {
     const s = this.session(origin); if (!s || s.accountId !== accountId) throw new RpcError(E.disconnected, 'The site was disconnected before you approved')
   }
 
+  /** Set by the app: refuses sends of ETH worth more than the user's spending limit, so a connected site cannot step around the waiting period. Returns the reason, or null to allow. */
+  valueGuard: ((valueWei: bigint) => Promise<string | null>) | null = null
   private async sendTx(acct: AccountMeta, sess: DappSession, tx: Record<string, string> | undefined, base: { origin: string; insecure: boolean; env: Env; chainId: number; chainLabel: string }) {
     if (!tx || typeof tx !== 'object') throw new RpcError(E.invalid, 'Missing transaction')
     if (tx.from && tx.from.toLowerCase() !== acct.address.toLowerCase()) throw new RpcError(E.unauthorized, 'The transaction is not from the connected account')
@@ -232,6 +234,7 @@ export class DappService {
     catch (e) { const msg = (e as Error).message ?? ''; simulation = /insufficient funds|exceeds balance|reverted|execution/i.test(msg) ? { status: 'reverted', reason: msg.split('\n')[0].slice(0, 200) } : { status: 'unavailable', reason: 'Could not simulate: provider error' } }
     if (tx.gas) { try { const g = hexToBigInt(tx.gas as Hex); if (g > gas) gas = g } catch { /* ignore */ } }
     const maxFee = gas * maxFeePerGas
+    if (base.env === 'mainnet' && value > 0n && this.valueGuard) { const why = await this.valueGuard(value).catch(() => null); if (why) throw new RpcError(E.unauthorized, why) }
     if (value + maxFee > balance) throw new RpcError(E.resource, 'Insufficient funds for the amount plus network fee')
     const frozen: Readonly<UnsignedEvm> = Object.freeze({ chainId: base.chainId, from: acct.address, to, value, data, nonce, gas, maxFeePerGas, maxPriorityFeePerGas })
     const digest = JSON.stringify(frozen, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
