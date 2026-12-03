@@ -159,8 +159,8 @@ const homeA = tmp('slint-a-'); let phraseA = '', evmA = ''
   })
   await step('private key import: preview shows the address, refuses a recovery phrase, imports as a signing account', async () => {
     await nav(w, 'Accounts')
-    await w.getByLabel('Private key').fill('abandon abandon abandon about'); await w.getByRole('button', { name: 'Show what this key controls' }).click(); await w.getByText(/recovery phrase, not a private key/).waitFor()
-    await w.getByLabel('Private key').fill('0x' + '11'.repeat(32)); await w.getByRole('button', { name: 'Show what this key controls' }).click(); await w.getByText('Ethereum private key (hex)').waitFor()
+    await w.getByLabel('Private key', { exact: true }).fill('abandon abandon abandon about'); await w.getByRole('button', { name: 'Show what this key controls' }).click(); await w.getByText(/recovery phrase, not a private key/).waitFor()
+    await w.getByLabel('Private key', { exact: true }).fill('0x' + '11'.repeat(32)); await w.getByRole('button', { name: 'Show what this key controls' }).click(); await w.getByText('Ethereum private key (hex)').waitFor()
     await w.getByRole('button', { name: 'Import this key' }).click(); await w.locator('.list-row', { hasText: 'Imported wallet' }).first().waitFor().catch(async () => { await w.locator('.list-row', { hasText: 'imported key' }).first().waitFor() })
   })
   await step('trades: a listing from my own TON wallet is signed and produces a shareable code; a bad username is refused', async () => {
