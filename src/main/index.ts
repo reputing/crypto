@@ -5,6 +5,7 @@ import { WalletService } from './service'
 import { PortfolioService } from './portfolio'
 import { ActivityService } from './activity'
 import { SendService } from './send'
+import { SwapService } from './swap'
 import { NotifyService } from './notify'
 import { RiskService } from './risk'
 import { buildApi } from './api'
@@ -33,6 +34,7 @@ const portfolio = new PortfolioService(state, prices, safeAccounts, safeCustom)
 const clientFor = (net: string) => makeClient(evmChainOf(net))
 const activity = new ActivityService(state, safeAccounts, clientFor, safeCustom)
 const send = new SendService(svc, activity, clientFor, safeCustom)
+const swap = new SwapService(svc, activity, clientFor, safeCustom)
 const risk = new RiskService(state)
 const notify = new NotifyService(state, portfolio, activity, risk)
 const rpc = (env: 'mainnet' | 'testnet', method: string, params: unknown[]) => evmClient(env === 'mainnet' ? 'ethereum' : 'sepolia').request({ method, params } as never)
@@ -94,7 +96,7 @@ app.whenReady().then(() => {
     cb({ responseHeaders: { ...d.responseHeaders, ...(isDev ? {} : { 'Content-Security-Policy': [CSP] }) } }))
 
   const applyRpc = () => { try { setCustomRpc(svc.rpcOverrides()) } catch { setCustomRpc({}) } }
-  const api = buildApi({ svc, portfolio, activity, send, dapp, bridge, extensionDir, files, applyRpc, risk, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u) })
+  const api = buildApi({ svc, portfolio, activity, send, swap, dapp, bridge, extensionDir, files, applyRpc, risk, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u) })
   for (const ch of CHANNELS) {
     ipcMain.handle(`slint:${ch}`, async (e, ...args: unknown[]) => {
       if (!trustedSender(e)) throw new Error('Untrusted sender')
@@ -103,7 +105,7 @@ app.whenReady().then(() => {
     })
   }
   svc.onUnlock = () => { applyRpc(); if (preview === 'off') notify.start() }
-  svc.onLock = () => { notify.stop(); send.invalidateAll(); dapp.onLock(); win?.webContents.send('slint:locked') }
+  svc.onLock = () => { notify.stop(); send.invalidateAll(); swap.invalidateAll(); dapp.onLock(); win?.webContents.send('slint:locked') }
   notify.onIncoming = e => {
     win?.webContents.send('slint:incoming', e)
     if (Notification.isSupported()) { const n = new Notification({ title: e.title, body: e.body, icon: nativeImage.createFromPath(path.join(app.getAppPath(), 'build', 'icon.png')), silent: false }); n.on('click', () => { win?.show(); win?.focus() }); n.show() }

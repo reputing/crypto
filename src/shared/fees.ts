@@ -1,0 +1,12 @@
+/**
+ * Slint service fee (swaps only). Disclosed in every swap review, with the amount and the receiving address.
+ * The fee is a separate, visible transfer of the asset being sold. It is only collected after the swap itself succeeded.
+ *
+ * evmAddress: the EVM address that receives the fee (the same address works on every EVM network).
+ * Leave it empty to run swaps with no Slint fee; the review then says "No Slint fee".
+ */
+export const FEES = {
+  swapBps: 500,                 // 5.00%
+  evmAddress: '' as string      // <- set to your receiving address, e.g. '0xAbC...' (checked for a valid EIP-55 format at startup)
+}
+export const MAX_SWAP_FEE_BPS = 1000 // hard ceiling so a typo can never take more than 10%

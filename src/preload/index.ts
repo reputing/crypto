@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Channel } from '../main/ipc'
-import type { ActivityView, Currency, Env, HistoryView, PortfolioView, SendReview } from '../shared/types'
+import type { ActivityView, Currency, Env, HistoryView, PortfolioView, SendReview, SwapReview, SwapStatus, SwapToken } from '../shared/types'
 export interface IncomingEvent { risk?: RiskRating; assetId: string; network: string; networkLabel: string; symbol: string; name: string; amount: string; unverified: boolean; title: string; body: string }
 export interface RiskRating { level: 'low' | 'medium' | 'high' | 'unknown'; reasons: string[]; good: string[]; sources: string[]; checkedAt: number }
 export interface Profile { name: string; avatar: { kind: 'preset'; id: string } | { kind: 'image'; dataUrl: string } }
@@ -66,6 +66,12 @@ const api = {
   prepareSend: (p: { accountId: string; assetId: string; to: string; amount: string; speed?: 'slow' | 'normal' | 'fast'; memo?: string }) => call<SendReview>('prepareSend', p),
   confirmSend: (id: string) => call<{ hash: string; explorerUrl: string }>('confirmSend', id),
   cancelSend: (id: string) => call('cancelSend', id),
+  swapNetworks: () => call<{ key: string; label: string }[]>('swapNetworks'),
+  swapTokens: (net: string) => call<SwapToken[]>('swapTokens', net),
+  swapQuote: (p: { accountId: string; from: string; to: string; amount: string; slippageBps?: number }) => call<SwapReview>('swapQuote', p),
+  swapConfirm: (id: string) => call<{ id: string }>('swapConfirm', id),
+  swapStatus: (id: string) => call<SwapStatus>('swapStatus', id),
+  swapCancel: (id: string) => call('swapCancel', id),
   dappStatus: () => call<{ listening: boolean; port: number; paired: boolean; connected: boolean; extensionDir: string }>('dappStatus'),
   dappCreatePairing: () => call<{ code: string }>('dappCreatePairing'),
   dappResetPairing: () => call('dappResetPairing'),

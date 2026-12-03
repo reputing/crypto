@@ -11,7 +11,7 @@ import type { AccountMeta, CustomToken } from './service'
 
 export interface LocalTx {
   hash: string; accountId: string; network: string; chain: Family; env: Env; to: string; symbol: string; contract?: string
-  amountBase: string; decimals: number; dp: number; createdAt: number; status: TxStatus; nonce?: number
+  amountBase: string; decimals: number; dp: number; createdAt: number; status: TxStatus; nonce?: number; note?: string
   /** kept so a stuck EVM transaction can be sped up or cancelled with the same nonce */
   params?: { to: string; value: string; data: string; gas: string; maxFeePerGas: string; maxPriorityFeePerGas: string }
 }
@@ -111,7 +111,7 @@ export class ActivityService {
     const accounts = this.getAccounts().filter(a => a.network === env)
     const notes: string[] = []
     const items: ActivityItem[] = this.read().filter(t => t.env === env).map(t => { const n = NET_BY_KEY[t.network]
-      return { id: `local:${t.hash}`, accountId: t.accountId, chain: t.chain, network: t.network, env, direction: 'out' as const, symbol: t.symbol, amountBase: t.amountBase, decimals: t.decimals, dp: t.dp, fiat: null, at: t.createdAt, status: t.status, hash: t.hash, explorerUrl: n ? txUrl(n, t.hash) : null, counterparty: t.to, origin: 'local' as const } })
+      return { id: `local:${t.hash}`, accountId: t.accountId, chain: t.chain, network: t.network, env, direction: 'out' as const, symbol: t.symbol, amountBase: t.amountBase, decimals: t.decimals, dp: t.dp, fiat: null, at: t.createdAt, status: t.status, hash: t.hash, explorerUrl: n ? txUrl(n, t.hash) : null, counterparty: t.to, origin: 'local' as const, note: t.note } })
     const jobs: Promise<void>[] = []
     for (const net of NETS.filter(n => n.env === env)) {
       const mine = [...new Map(accounts.filter(a => a.family === net.family).map(a => [a.address, a])).values()]

@@ -98,3 +98,18 @@ describe('live: optional token risk rating', () => {
     expect((await rateToken(NETS.find(n => n.key === 'sepolia')!, '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238')).level).toBe('low') // sepolia USDC is in the registry
   })
 })
+
+import { getPrice, buildTx, verifySwapTx, AUGUSTUS, NATIVE_TOKEN, PARASWAP_NETWORKS } from '../../src/core/providers/paraswap'
+import { getAddress as getAddr } from 'viem'
+describe('live: swap quotes and calldata (Velora/ParaSwap), verified independently', () => {
+  for (const [net, dest, dd] of [['ethereum', '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', 6], ['base', '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', 6], ['arbitrum', '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', 6]] as const) {
+    it(`${net}: native -> USDC quote builds calldata that decodes to exactly what was asked`, async () => {
+      const user = getAddr('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'); const chainId = PARASWAP_NETWORKS[net]; const amount = 95n * 10n ** 15n
+      const q = await getPrice({ chainId, src: NATIVE_TOKEN, dest, amount, srcDecimals: 18, destDecimals: dd, user })
+      expect(q.expectedOut).toBeGreaterThan(0n); expect(q.route.contractAddress.toLowerCase()).toBe(AUGUSTUS.toLowerCase())
+      const minOut = (q.expectedOut * 9900n) / 10000n
+      const tx = await buildTx({ chainId, route: q.route, user, slippageBps: 100, deadline: Math.floor(Date.now() / 1000) + 600 })
+      expect(verifySwapTx(tx, q.route, { chainId, user, src: NATIVE_TOKEN, dest, fromAmount: amount, minOut: minOut - 1n, srcIsNative: true })).toEqual([])
+    })
+  }
+})

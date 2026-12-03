@@ -84,3 +84,22 @@ export interface SendReview {
   simulation: { status: 'ok' | 'reverted' | 'unavailable' | 'none'; reason?: string }
   chainId?: number; nonce?: number
 }
+
+// ---- swap
+export interface SwapStepView { key: 'approve' | 'swap' | 'fee'; label: string; state: 'todo' | 'active' | 'done' | 'failed' | 'skipped'; hash?: string; explorerUrl?: string; error?: string }
+export interface SwapReview {
+  id: string; expiresAt: number
+  network: string; networkLabel: string; chainId: number
+  account: { id: string; name: string; address: string }
+  sell: { symbol: string; decimals: number; contract?: string; amountBase: string }       // total the user gives up (swap + fee)
+  swapAmountBase: string                                                                    // the part that is actually swapped
+  buy: { symbol: string; decimals: number; contract?: string; expectedBase: string; minBase: string; verified: boolean }
+  fee: { bps: number; amountBase: string; to: string } | null                               // Slint service fee, taken from the sell asset
+  slippageBps: number
+  spender: string; needsApproval: boolean
+  gas: { amountBase: string; symbol: string; note: string }
+  steps: SwapStepView[]
+  warnings: string[]
+}
+export interface SwapStatus { id: string; steps: SwapStepView[]; finished: boolean; ok: boolean }
+export interface SwapToken { address: string; symbol: string; name: string; decimals: number; native: boolean; verified: boolean }

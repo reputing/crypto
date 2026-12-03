@@ -11,7 +11,8 @@ import { groupAssets, unverifiedAsGroup, type AssetGroup } from './assets'
 import { ReceiveDialog, SendDialog } from './dialogs'
 import { ConnectionsPage, DappApproval, usePending } from './dappui'
 import { Create, Import, Unlock, Welcome } from './auth'
-import { AddressBookPage, type ContactRec } from './settingsui'
+import { AddressBookPage } from './settingsui'
+import { SwapPage } from './swap'
 import { useHistory, useWalletData } from './data'
 import type { Acct } from './types'
 
@@ -100,6 +101,7 @@ function Wallet({ preview, clean, accts, setAccts, onLock }: { preview: boolean;
     onSend={() => setDlg({ kind: 'send', asset: null })} onReceive={() => setDlg({ kind: 'receive', asset: null })} onRefresh={() => void d.refresh(true)}
     onOpenAsset={g => setGroupKey(g.key)} onOpenActivity={() => go('activity')} onOpenUnverified={() => go('assets')}/>
   else if (page === 'assets') main = <AssetsPage pf={d.pf} onOpen={g => setGroupKey(g.key)} onRefresh={() => void d.refresh(true)} preview={preview} networks={networks} onAdded={() => void d.refresh(true)} riskOn={riskOn} setRiskOn={setRiskOn}/>
+  else if (page === 'swap') main = <SwapPage accts={accts} assets={assets} env={p.env} preview={preview} onChanged={() => void d.refresh(true)}/>
   else if (page === 'activity') main = <ActivityPage act={d.act} onRefresh={() => void d.refresh(true)} preview={preview} utc={preview}/>
   else if (page === 'contacts') main = <AddressBookPage preview={preview} onSend={c => { const a = assets.find(x => x.chain === c.family && x.native && networks.find(n => n.key === x.network)?.env === c.network) ?? null; setDlg({ kind: 'send', asset: a, to: c.address }) }}/>
   else if (page === 'accounts') main = <AccountsPage accts={accts} setAccts={setAccts} env={p.env} preview={preview}/>
