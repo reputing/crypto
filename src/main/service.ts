@@ -174,15 +174,15 @@ export class WalletService {
     return { family: p.family, format: p.format, notes: p.notes, candidates: p.candidates.map(c => ({ ...c, existing: have(c) })) }
   }
   /** Stores the key encrypted in the vault and adds the accounts it controls. */
-  importPrivateKey(raw: string, name: string, hint: KeyHint = 'auto') {
+  importPrivateKey(raw: string, name: string, hint: KeyHint = 'auto', variant: TonVariant = 'v4r2') {
     const s = this.need(); const p = parsePrivateKey(raw, hint)
     try {
-      const fresh = p.candidates.filter(c => !s.payload.accounts.some(a => a.family === c.family && a.network === c.network && a.address === c.address))
+      const fresh = p.candidates.filter(c => !c.variant || c.variant === variant).filter(c => !s.payload.accounts.some(a => a.family === c.family && a.network === c.network && a.address === c.address))
       if (!fresh.length) throw new Error('That key is already in this wallet')
-      const label = name.trim().slice(0, 40) || `Imported ${p.family === 'evm' ? 'Ethereum' : p.family === 'bitcoin' ? 'Bitcoin' : p.family === 'litecoin' ? 'Litecoin' : 'Solana'}`
+      const label = name.trim().slice(0, 40) || `Imported ${p.family === 'evm' ? 'Ethereum' : p.family === 'bitcoin' ? 'Bitcoin' : p.family === 'litecoin' ? 'Litecoin' : p.family === 'ton' ? 'TON' : 'Solana'}`
       const imp: ImportedSecret = { id: randomUUID(), family: p.family, seedHex: bytesToHex(p.key), label }
       s.payload.imports.push(imp)
-      for (const c of fresh) s.payload.accounts.push({ id: randomUUID(), name: `${label}${c.network === 'testnet' ? ' (test)' : ''}`, family: c.family, network: c.network, kind: 'imported', index: -1, address: c.address, importId: imp.id })
+      for (const c of fresh) s.payload.accounts.push({ id: randomUUID(), name: `${label}${c.network === 'testnet' ? ' (test)' : ''}`, family: c.family, network: c.network, kind: 'imported', index: -1, address: c.address, importId: imp.id, ...(c.variant ? { variant: c.variant } : {}) })
       this.save(); return this.accounts()
     } finally { p.key.fill(0) }
   }

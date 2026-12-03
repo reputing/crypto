@@ -144,8 +144,8 @@ export function buildExtraApi(d: ApiDeps, w: Wrap): Partial<Record<Channel, Hand
       const accounts = svc.restoreBackup(data.labels); d.applyRpc(); return { accounts, prefs: data.prefs ?? null }
     }),
 
-    keyPreview: w(z.tuple([Str(400), z.enum(['auto', 'evm', 'solana'])]), ([k, h]) => svc.previewPrivateKey(k, h)),
-    keyImport: w(z.tuple([Str(400), Str(40), z.enum(['auto', 'evm', 'solana'])]), ([k, n, h]) => svc.importPrivateKey(k, n, h)),
+    keyPreview: w(z.tuple([Str(400), z.enum(['auto', 'evm', 'solana', 'ton'])]), ([k, h]) => svc.previewPrivateKey(k, h)),
+    keyImport: w(z.tuple([Str(400), Str(40), z.enum(['auto', 'evm', 'solana', 'ton']), z.enum(['v4r2', 'v5r1']).optional()]), ([k, n, h, v]) => svc.importPrivateKey(k, n, h, v)),
     tonPreview: w(z.tuple([Str(400)]), ([words]) => svc.previewTonPhrase(words)),
     tonImport: w(z.tuple([Str(400), z.enum(['v4r2', 'v5r1']), Str(40)]), ([words, v, name]) => svc.importTonPhrase(words, v, name))
   }

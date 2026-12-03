@@ -229,3 +229,15 @@ describe('imported private keys (e.g. from Exodus)', () => {
     const msg = raw.subarray(65); expect(ed25519.verify(raw.subarray(1, 65), msg, ed25519.getPublicKey(seed32))).toBe(true)
   })
 })
+
+describe('imported TON key', () => {
+  it('imports as v4 or v5, signs a TON send as that address', async () => {
+    const { tonKeyPair } = await import('../src/core/wallet'); const key = new Uint8Array(32).fill(3); const hex = toHex(key)
+    for (const v of ['v4r2', 'v5r1'] as const) {
+      const m = mk(); const imp = m.svc.importPrivateKey(hex, 'Old TON', 'ton', v).find(a => a.kind === 'imported' && a.network === 'testnet')!; expect(imp.variant).toBe(v)
+      const to = deriveAccount(seed, 'ton', 'testnet', 1).address
+      const r = await m.send.prepare({ accountId: imp.id, assetId: 'ton-testnet:testnet:native', to, amount: '1' }); await m.send.confirm(r.id); expect(m.st.ton.boc).toBeTruthy()
+      void tonKeyPair
+    }
+  })
+})

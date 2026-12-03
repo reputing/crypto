@@ -33,3 +33,17 @@ describe('private key parsing', () => {
     expect(() => parsePrivateKey('hello')).toThrow(/Unrecognised/); expect(() => parsePrivateKey('')).toThrow(/Paste/)
   })
 })
+
+describe('TON private keys', () => {
+  it('32-byte seed (hex) and 64-byte secret key give the same v4/v5 addresses as the phrase-derived key; corrupt pairs are refused', async () => {
+    const { tonKeyPair, tonAddress } = await import('../src/core/wallet')
+    const k = derivePrivateKey(seed, 'ton', 'mainnet', 0); const kp = tonKeyPair(k)
+    const want = deriveAccount(seed, 'ton', 'mainnet', 0, 'v4r2').address; const want5 = tonAddress(kp.publicKey, 'mainnet', 'v5r1')
+    for (const s of [bytesToHex(k), '0x' + bytesToHex(k), bytesToHex(kp.secretKey), Buffer.from(k).toString('base64')]) {
+      const p = parsePrivateKey(s, 'ton'); expect(p.family).toBe('ton')
+      expect(p.candidates.find(c => c.network === 'mainnet' && c.variant === 'v4r2')!.address).toBe(want); expect(p.candidates.find(c => c.network === 'mainnet' && c.variant === 'v5r1')!.address).toBe(want5)
+    }
+    expect(parsePrivateKey(bytesToHex(kp.secretKey)).family).toBe('ton') // 128 hex characters are recognised without a hint
+    const bad = Uint8Array.from(kp.secretKey); bad[40] ^= 1; expect(() => parsePrivateKey(bytesToHex(bad))).toThrow(/corrupted/)
+  })
+})

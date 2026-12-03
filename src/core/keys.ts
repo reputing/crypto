@@ -6,7 +6,7 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 import * as btc from '@scure/btc-signer'
 import { privateKeyToAddress } from 'viem/accounts'
 import { NET_BY_KEY } from './networks'
-import { utxoNetwork, type ChainFamily, type Network } from './wallet'
+import { tonAddress, tonKeyPair, utxoNetwork, type ChainFamily, type Network, type TonVariant } from './wallet'
 
 /**
  * Raw private-key import (what exchanges and wallets such as Exodus let you export per asset).
@@ -14,8 +14,8 @@ import { utxoNetwork, type ChainFamily, type Network } from './wallet'
  * and Solana's JSON array. Returns the 32-byte key and the addresses it controls in Slint.
  */
 export class KeyError extends Error {}
-export type KeyHint = 'auto' | 'evm' | 'solana'
-export interface KeyCandidate { family: ChainFamily; network: Network; address: string }
+export type KeyHint = 'auto' | 'evm' | 'solana' | 'ton'
+export interface KeyCandidate { family: ChainFamily; network: Network; address: string; variant?: TonVariant }
 export interface ParsedKey { family: ChainFamily; key: Uint8Array; format: string; candidates: KeyCandidate[]; notes: string[] }
 
 const b58c = base58check(sha256)
@@ -35,6 +35,14 @@ export function parsePrivateKey(raw: string, hint: KeyHint = 'auto'): ParsedKey 
     let a: unknown; try { a = JSON.parse(s) } catch { throw new KeyError('That is not a valid key') }
     if (!Array.isArray(a) || a.length !== 64 || a.some(n => !Number.isInteger(n) || n < 0 || n > 255)) throw new KeyError('That is not a valid Solana key file')
     return solana(Uint8Array.from(a as number[]), 'Solana key file (JSON)')
+  }
+  // TON: 32-byte seed or 64-byte secret key (secret || public), as hex or base64
+  if (hint === 'ton' || /^[0-9a-fA-F]{128}$/.test(s)) {
+    let b: Uint8Array | null = null
+    if (/^(0x)?[0-9a-fA-F]{64}$|^[0-9a-fA-F]{128}$/.test(s)) b = hexToBytes(s.replace(/^0x/, ''))
+    else if (hint === 'ton' && /^[A-Za-z0-9+/=_-]{43,88}$/.test(s)) { try { b = new Uint8Array(Buffer.from(s, 'base64')) } catch { b = null } }
+    if (b && (b.length === 32 || b.length === 64)) return ton(b)
+    throw new KeyError('A TON private key is 32 bytes (64 hex characters) or 64 bytes (128 hex characters)')
   }
   // Hex: EVM by default; Solana seed if asked
   if (/^(0x)?[0-9a-fA-F]{64}$/.test(s)) {
@@ -70,4 +78,12 @@ function solana(b: Uint8Array, format: string): ParsedKey {
   if (b.length === 64 && bytesToHex(b.slice(32)) !== bytesToHex(pub)) throw new KeyError('This Solana key is corrupted: its public half does not match its secret half')
   const addr = base58.encode(pub)
   return { family: 'solana', key: seed, format, candidates: [{ family: 'solana', network: 'mainnet', address: addr }, { family: 'solana', network: 'testnet', address: addr }], notes: [] }
+}
+
+function ton(b: Uint8Array): ParsedKey {
+  const seed = b.slice(0, 32); const kp = tonKeyPair(seed)
+  if (b.length === 64 && bytesToHex(b.slice(32)) !== bytesToHex(kp.publicKey)) throw new KeyError('This TON key is corrupted: its public half does not match its secret half')
+  const cands: KeyCandidate[] = []
+  for (const variant of ['v4r2', 'v5r1'] as TonVariant[]) for (const network of ['mainnet', 'testnet'] as Network[]) cands.push({ family: 'ton', network, address: tonAddress(kp.publicKey, network, variant), variant })
+  return { family: 'ton', key: seed, format: b.length === 64 ? 'TON secret key (64 bytes)' : 'TON private key (32-byte seed)', candidates: cands, notes: ['The same key controls different addresses depending on the wallet version (v4 or v5). Pick the address your old wallet showed.'] }
 }
