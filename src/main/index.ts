@@ -15,6 +15,7 @@ import { PanicService } from './panic'
 import { SendGate } from './limits'
 import { SubWalletService } from './subwallets'
 import { CrossChainService } from './crosschain'
+import { PnlService } from './pnlservice'
 import { openShopWindow } from './shopwin'
 import { WatchService } from './watch'
 import { buildApi } from './api'
@@ -46,6 +47,7 @@ const gate = new SendGate(svc, async r => portfolio.usdValue(r.network, r.contra
 const send = new SendService(svc, activity, clientFor, safeCustom, () => Date.now(), undefined, gate)
 const sub = new SubWalletService(svc, portfolio, send)
 const cross = new CrossChainService(svc, send)
+const pnl = new PnlService(svc, activity, prices)
 const watch = new WatchService(state, prices)
 const panic = new PanicService(state, {
   lock: () => svc.lock(), clearClipboard: () => clipboard.clear(),
@@ -119,7 +121,7 @@ app.whenReady().then(() => {
     cb({ responseHeaders: { ...d.responseHeaders, ...(isDev ? {} : { 'Content-Security-Policy': [CSP] }) } }))
 
   const applyRpc = () => { try { setCustomRpc(svc.rpcOverrides()) } catch { setCustomRpc({}) } }
-  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, sub, watch, cross, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u), openShop: u => openShopWindow(u, win) })
+  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, sub, watch, cross, pnl, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u), openShop: u => openShopWindow(u, win) })
   for (const ch of CHANNELS) {
     ipcMain.handle(`slint:${ch}`, async (e, ...args: unknown[]) => {
       if (!trustedSender(e)) throw new Error('Untrusted sender')

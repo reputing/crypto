@@ -15,6 +15,7 @@ import { ONRAMP, ONRAMP_COINS, transakUrl, type OnrampCoin } from '../core/onram
 import type { PanicService } from './panic'
 import type { SubWalletService } from './subwallets'
 import type { CrossChainService } from './crosschain'
+import type { PnlService } from './pnlservice'
 import type { WatchService } from './watch'
 import { buildExtraApi, type FilesPort } from './extra-api'
 import { validateAddress } from '../core/address'
@@ -29,7 +30,7 @@ const Str = (max = 200) => z.string().max(max)
 
 export interface ApiDeps {
   svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapFacade; updater: UpdaterService; version: string; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
-  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; cross: CrossChainService; watch: WatchService
+  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; cross: CrossChainService; pnl: PnlService; watch: WatchService
   win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void; openShop: (u: string) => void
 }
 type Handler = (...a: unknown[]) => unknown | Promise<unknown>
@@ -109,6 +110,8 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     panicNow: w(none, () => { d.panic.trigger() }),
     onrampInfo: () => ({ enabled: !!ONRAMP.transakKey }),
     onrampOpen: (...a) => { const [id, coin, side] = z.tuple([Str(64), z.enum(Object.keys(ONRAMP_COINS) as [OnrampCoin, ...OnrampCoin[]]), z.enum(['buy', 'sell'])]).parse(a); const acct = svc._account(id); if (acct.kind === 'watch' || acct.network !== 'mainnet' || acct.family !== ONRAMP_COINS[coin].family) throw new Error('Choose a signing account on the main network for that coin'); d.openExternal(transakUrl(ONRAMP.transakKey, coin, acct.address, side)) },
+    pnlReport: w(z.tuple([Cur]), ([c]) => d.pnl.report(c)),
+    pnlExport: w(z.tuple([Cur]), async ([c]) => d.files.saveText(`slint-gains-${c}.csv`, await d.pnl.csv(c), [{ name: 'CSV', extensions: ['csv'] }])),
     resolveName: w(z.tuple([Str(100)]), ([n]) => resolveName(n)),
     shopInfo: () => ({ countries: SHOP_COUNTRIES, earns: !!SHOP.bitrefillRef }),
     shopOpen: (...a) => { const [section, country] = z.tuple([z.enum(SHOP_SECTIONS), Str(2)]).parse(a); d.openShop(bitrefillUrl(section, country, SHOP.bitrefillRef)) },

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { EarnOption } from '../main/earn'
+import type { PnlView } from '../main/pnlservice'
 import type { Channel } from '../main/ipc'
 import type { UpdateState } from '../main/updater'
 import type { ActivityView, Currency, Env, HeldSend, HistoryView, PortfolioView, SecuritySettings, SubPlan, SubResult, SubView, BridgeAsset, BridgeReview, BridgeStatus, SendReview, SwapReview, SwapStatus, SwapToken } from '../shared/types'
@@ -87,6 +88,8 @@ const api = {
   swapCancel: (id: string) => call('swapCancel', id),
   onrampInfo: () => call<{ enabled: boolean }>('onrampInfo'),
   onrampOpen: (id: string, coin: string, side: 'buy' | 'sell') => call('onrampOpen', id, coin, side),
+  pnlReport: (c: Currency) => call<PnlView>('pnlReport', c),
+  pnlExport: (c: Currency) => call('pnlExport', c),
   resolveName: (name: string) => call<{ input: string; name: string; kind: string; family: string; address: string; source: string }>('resolveName', name),
   earnOptions: () => call<EarnOption[]>('earnOptions'),
   bridgeAssets: () => call<BridgeAsset[]>('bridgeAssets'),
