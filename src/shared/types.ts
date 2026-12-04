@@ -87,6 +87,8 @@ export interface SendReview {
   guard?: { lookalikeOf: string | null; firstTime: boolean; known: 'own' | 'contact' | 'sent' | null }
   /** Set when the send is above the spending limit and has been released after its waiting period. */
   released?: boolean
+  /** Slint's send fee, if one applies: sent as a separate transfer of the same asset after this one confirms. */
+  slintFee?: { bps: number; amountBase: string; to: string }
 }
 
 // ---- sub-wallets: a main account with smaller accounts that each keep a target balance of one asset

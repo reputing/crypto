@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import type { SendReview } from '../shared/types'
+import type { Env, Family, SendReview } from '../shared/types'
+import { formatPlain } from '../core/amounts'
+import { feeOn, maxBeforeFee, sendFeeCfg, type SendFeeCfg } from '../core/sendfee'
 import { NET_BY_KEY, txUrl } from '../core/networks'
 import { findToken } from '../core/tokens'
 import { utxoKey } from '../core/wallet'
@@ -12,8 +14,9 @@ import { tonNftOwner } from './nft'
 import { Rejected, prepReplace, prepEvm, prepEvmNft, prepTonNft, type NftPrepare, prepSolana, prepTon, prepUtxo, realPorts, type Ctx, type Ports, type PrepareParams, type PreparedTx, type TokenRef } from './send-adapters'
 
 const REVIEW_TTL = 2 * 60_000
-interface Stored { review: SendReview; prepared: PreparedTx; accountId: string; net: string; state: 'ready' | 'submitting' | 'done' | 'invalid'; holdId?: string }
+interface Stored { review: SendReview; prepared: PreparedTx; accountId: string; net: string; state: 'ready' | 'submitting' | 'done' | 'invalid'; holdId?: string; fee?: { to: string; amountBase: string; assetId: string } }
 export type { PrepareParams }
+export interface FeeJobInput { id: string; accountId: string; assetId: string; to: string; amountBase: string; decimals: number; symbol: string; mainHash: string; createdAt: number }
 
 /**
  * Prepare -> review -> confirm, for every chain. The renderer only ever holds a review id.
@@ -49,7 +52,12 @@ export class SendService {
     throw new Error('Unknown asset')
   }
 
-  async prepare(p: PrepareParams): Promise<SendReview> {
+  /** Send-fee setting per chain. Replaceable in tests. */
+  feeCfg: (family: Family, env: Env) => SendFeeCfg | null = (f, e) => sendFeeCfg(f, e)
+  /** Called once a send that carries a Slint fee has gone out; the collector takes it from there. */
+  onFee: (job: FeeJobInput) => void = () => {}
+
+  private async build(p: PrepareParams) {
     const acct = this.svc._account(p.accountId) // throws LOCKED / Unknown account
     if (acct.kind === 'watch') throw new Error('Watch-only accounts cannot sign')
     const { n, token } = this.resolveAsset(p.assetId)
@@ -62,12 +70,44 @@ export class SendService {
       : n.family === 'bitcoin' || n.family === 'litecoin' ? await prepUtxo(ctx, p, acct, n)
       : n.family === 'solana' ? await prepSolana(ctx, p, acct, n, token)
       : await prepTon(ctx, p, acct, n, token)
+    return { acct, n, prepared }
+  }
+
+  /**
+   * `opts.fee`: this is a person sending to someone else, so Slint's send fee may apply (the review shows it). Never set for moves between
+   * your own accounts, sub-wallets, bridge deposits or the fee transfer itself. `opts.internal` skips the spending-limit hold (used for the fee transfer).
+   */
+  async prepare(p: PrepareParams, opts: { fee?: boolean; internal?: boolean } = {}): Promise<SendReview> {
+    let { acct, n, prepared } = await this.build(p)
+    let guard = checkRecipient(prepared.review.to, this.trusted(n.family, n.env))
+    const cfg = opts.fee && !opts.internal && guard.known !== 'own' ? this.feeCfg(n.family, n.env) : null
+    let fee = 0n
+    if (cfg) {
+      const r0 = prepared.review; const dec = r0.decimals
+      if (p.amount === 'max') {
+        // Leave room for the fee: the most that can go out is what remains after the network fees, split between the payment and its fee.
+        const netFees = r0.fees.filter(f => f.symbol === r0.symbol && f.decimals === dec).reduce((a, f) => a + BigInt(f.amountBase), 0n)
+        const a = maxBeforeFee(BigInt(r0.amountBase) - netFees, cfg.bps)
+        if (a <= 0n) throw new Error('The balance does not cover the amount, the fee and the network fees')
+        ;({ acct, n, prepared } = await this.build({ ...p, amount: formatPlain(a, dec) }))
+      }
+      fee = feeOn(BigInt(prepared.review.amountBase), cfg.bps, n.family)
+      if (fee > 0n) {
+        const rm = prepared.review.remaining
+        if (rm && rm.symbol === prepared.review.symbol) {
+          const left = BigInt(rm.amountBase) - fee; if (left < 0n) throw new Error('The balance does not cover the amount plus Slint\'s fee. Lower the amount a little.')
+          prepared.review.remaining = { ...rm, amountBase: left.toString() }
+        }
+        prepared.review.slintFee = { bps: cfg.bps, amountBase: fee.toString(), to: cfg.address }
+        prepared.review.lines = [...prepared.review.lines, { label: `Slint service fee (${(cfg.bps / 100).toFixed(2).replace(/\.?0+$/, '')}%)`, value: `${formatPlain(fee, dec)} ${prepared.review.symbol}, sent to ${cfg.address} as a separate transfer after this one confirms. It costs a second network fee.` }]
+      }
+    }
     const review: SendReview = { ...prepared.review, id: randomUUID(), expiresAt: this.now() + REVIEW_TTL }
-    const guard = checkRecipient(review.to, this.trusted(n.family, n.env)); review.guard = guard; review.warnings = [...review.warnings, ...guardWarnings(guard)]
+    guard = checkRecipient(review.to, this.trusted(n.family, n.env)); review.guard = guard; review.warnings = [...review.warnings, ...guardWarnings(guard)]
     // Spending limit: may throw HeldError (nothing is stored then). Moves between your own accounts are exempt.
-    const held = this.gate && guard.known !== 'own' ? await this.gate.check(p, review) : {}
+    const held = this.gate && !opts.internal && guard.known !== 'own' ? await this.gate.check(p, review) : {}
     if (held.requestId) review.released = true
-    this.reviews.set(review.id, { review, prepared, accountId: acct.id, net: n.key, state: 'ready', holdId: held.requestId })
+    this.reviews.set(review.id, { review, prepared, accountId: acct.id, net: n.key, state: 'ready', holdId: held.requestId, fee: fee > 0n ? { to: cfg!.address, amountBase: fee.toString(), assetId: p.assetId } : undefined })
     return review
   }
 
@@ -100,6 +140,11 @@ export class SendService {
 
   cancel(id: string) { const r = this.reviews.get(id); if (r) { r.state = 'invalid'; this.reviews.delete(id) } }
 
+  private queueFee(r: Stored, mainHash: string) {
+    if (!r.fee) return
+    try { this.onFee({ id: randomUUID(), accountId: r.accountId, assetId: r.fee.assetId, to: r.fee.to, amountBase: r.fee.amountBase, decimals: r.review.decimals, symbol: r.review.symbol, mainHash, createdAt: this.now() }) } catch { /* never let fee bookkeeping break a send that already went out */ }
+  }
+
   async confirm(id: string): Promise<{ hash: string; explorerUrl: string }> {
     const r = this.reviews.get(id)
     if (!r) throw new Error('This review is no longer valid. Review the transaction again.')
@@ -119,13 +164,13 @@ export class SendService {
         let s: string = 'notfound'
         try { s = await signed.lookup() } catch { /* provider still down */ }
         if (s === 'notfound') {
-          this.activity.setStatus(signed.hash, 'unknown'); r.state = 'done'; this.gate?.consume(r.holdId)
+          this.activity.setStatus(signed.hash, 'unknown'); r.state = 'done'; this.gate?.consume(r.holdId); this.queueFee(r, signed.hash)
           throw new Error(`Broadcast result is unknown (${(e as Error).message.split('\n')[0]}). ID ${signed.hash}. Slint will check it automatically; do not resend until it resolves.`)
         }
         // found on chain or in the mempool: it did go out
       }
       signed.afterSent?.()
-      r.state = 'done'; this.gate?.consume(r.holdId)
+      r.state = 'done'; this.gate?.consume(r.holdId); this.queueFee(r, signed.hash)
       return { hash: signed.hash, explorerUrl: txUrl(NET_BY_KEY[r.net], signed.hash) }
     } catch (e) { if (r.state === 'submitting') r.state = 'invalid'; throw e }
     finally { if ((r.state as string) !== 'ready') this.reviews.delete(id) }

@@ -104,7 +104,7 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     activity: w(z.tuple([Env]), async ([e]) => { svc.accounts(); return d.activity.list(e) }),
     txDetail: w(z.tuple([Str(100)]), async ([h]) => { svc.accounts(); return d.activity.detail(h) }),
     reconcile: w(none, async () => { svc.accounts(); await d.activity.reconcile(); return true }),
-    prepareSend: w(z.tuple([z.object({ accountId: Str(64), assetId: Str(160), to: Str(120), amount: Str(40), speed: z.enum(['slow', 'normal', 'fast']).optional(), memo: Str(120).optional() })]), ([p]) => d.send.prepare(p)),
+    prepareSend: w(z.tuple([z.object({ accountId: Str(64), assetId: Str(160), to: Str(120), amount: Str(40), speed: z.enum(['slow', 'normal', 'fast']).optional(), memo: Str(120).optional() })]), ([p]) => d.send.prepare(p, { fee: true })),
     prepareReplace: w(z.tuple([Str(100), z.enum(['speedup', 'cancel'])]), ([h, m]) => d.send.prepareReplace(h, m)),
     confirmSend: w(z.tuple([Str(64)]), ([id]) => d.send.confirm(id)),
     cancelSend: w(z.tuple([Str(64)]), ([id]) => { d.send.cancel(id) }),

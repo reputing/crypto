@@ -11,8 +11,19 @@ export const FEES = {
   tonAddress: '' as string,     // <- your TON receiving address for fees on TON swaps (user-friendly format, UQ... or EQ...)
   /** Cross-chain swaps: the fee is collected by the provider out of the swap itself (no separate transfer), paid to this NEAR account. Empty = no fee. */
   bridgeBps: 100,               // 1.00%
-  nearAccount: '' as string     // <- a NEAR account or implicit account you control, e.g. 'yourname.near'
+  nearAccount: '' as string,    // <- a NEAR account or implicit account you control, e.g. 'yourname.near'
+  /**
+   * Send fee: a share of what a person sends to someone else (never of moves between their own accounts, sub-wallet top-ups or collectibles).
+   * Shown in the review before they confirm. Taken as a separate transfer of the same asset AFTER their send has confirmed, to the address
+   * for that chain below. A chain whose address is empty has no send fee. Test networks never charge one.
+   * (evmAddress and tonAddress above are reused for EVM and TON.)
+   */
+  sendBps: 200,                 // 2.00%
+  btcAddress: '' as string,     // <- a Bitcoin address you control
+  ltcAddress: '' as string,     // <- a Litecoin address you control
+  solAddress: '' as string      // <- a Solana address you control
 }
+export const MAX_SEND_FEE_BPS = 500
 /**
  * Bitrefill (gift cards, eSIMs, phone refills paid in crypto). Slint's share comes from Bitrefill's affiliate programme:
  * links carry your referral code and Bitrefill pays you a commission; the shopper pays the same price as on bitrefill.com.

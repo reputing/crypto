@@ -22,6 +22,7 @@ import { openShopWindow } from './shopwin'
 import { WatchService } from './watch'
 import { PeopleService } from './people'
 import { NftService } from './nft'
+import { FeeCollector } from './feecollector'
 import { BalanceHistory } from './balancehistory'
 import { HANDLES } from '../shared/handles-config'
 import { buildApi } from './api'
@@ -60,6 +61,8 @@ const cross = new CrossChainService(svc, send)
 const pnl = new PnlService(svc, activity, prices)
 const watch = new WatchService(state, prices)
 const nfts = new NftService(svc)
+const fees = new FeeCollector(state, send, activity, () => { try { svc.accounts(); return true } catch { return false } })
+send.onFee = j => fees.add(j)
 const chainHist = new BalanceHistory(() => svc.accounts(), prices)
 const people = new PeopleService(state, HANDLES, () => svc._seed())
 const quick = new QuickUnlock(path.join(app.getPath('userData'), 'quick'), svc, {
@@ -158,7 +161,7 @@ app.whenReady().then(() => {
   dapp.onPending = () => win?.webContents.send('slint:dapp')
   dapp.onNeedAttention = () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } }
   if (bridge) { bridge.onStatus = () => win?.webContents.send('slint:dapp'); void bridge.start().catch(e => console.error('bridge:', e.message)) }
-  if (preview === 'off') { panic.start(); watch.start(); watch.onFire = (a, p) => { if (Notification.isSupported()) new Notification({ title: `${a.ticker} price alert`, body: `${a.ticker} is ${a.dir} $${a.price.toLocaleString('en-US')} (now about $${p.toLocaleString('en-US', { maximumFractionDigits: 6 })}).`, silent: false }).show() } }
+  if (preview === 'off') { fees.start(); panic.start(); watch.start(); watch.onFire = (a, p) => { if (Notification.isSupported()) new Notification({ title: `${a.ticker} price alert`, body: `${a.ticker} is ${a.dir} $${a.price.toLocaleString('en-US')} (now about $${p.toLocaleString('en-US', { maximumFractionDigits: 6 })}).`, silent: false }).show() } }
   gate.onHeld = h => { win?.webContents.send('slint:held', h); if (Notification.isSupported()) { const n = new Notification({ title: 'A large send is on hold', body: `${h.label}. If this was not you, open Slint and cancel it under Security.`, silent: false }); n.on('click', () => { win?.show(); win?.focus() }); n.show() } }
   powerMonitor.on('lock-screen', () => svc.lock())
   powerMonitor.on('suspend', () => svc.lock())
