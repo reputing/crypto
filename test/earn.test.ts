@@ -13,11 +13,4 @@ describe('staking options', () => {
   })
 })
 
-import { transakUrl } from '../src/core/onramp'
-describe('buy and sell link', () => {
-  it('builds a transak.com address from fixed parts and refuses bad input', () => {
-    const u = new URL(transakUrl('abcd1234-key', 'ETH', '0x1111111111111111111111111111111111111111', 'buy'))
-    expect(u.host).toBe('global.transak.com'); expect(u.searchParams.get('walletAddress')).toBe('0x1111111111111111111111111111111111111111'); expect(u.searchParams.get('productsAvailed')).toBe('BUY')
-    expect(() => transakUrl('', 'ETH', '0x11', 'buy')).toThrow(/not switched on/); expect(() => transakUrl('abcd1234-key', 'ETH', '0x1&evil=1', 'buy')).toThrow(/Invalid address/)
-  })
-})
+

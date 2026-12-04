@@ -11,7 +11,7 @@ import type { DappService } from './dapp'
 import type { Bridge } from './bridge'
 import type { RiskService } from './risk'
 import { resolveName } from '../core/providers/names'
-import { ONRAMP, ONRAMP_COINS, transakUrl, type OnrampCoin } from '../core/onramp'
+import { ONRAMP, ONRAMP_COINS, widgetUrl, type OnrampCoin } from '../core/onramp'
 import type { PanicService } from './panic'
 import type { SubWalletService } from './subwallets'
 import type { CrossChainService } from './crosschain'
@@ -148,8 +148,8 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     panicGet: w(none, () => ({ key: d.panic.accelerator })),
     panicSet: w(z.tuple([Str(40)]), ([k]) => { d.panic.setKey(k); return { key: d.panic.accelerator } }),
     panicNow: w(none, () => { d.panic.trigger() }),
-    onrampInfo: () => ({ enabled: !!ONRAMP.transakKey }),
-    onrampOpen: (...a) => { const [id, coin, side] = z.tuple([Str(64), z.enum(Object.keys(ONRAMP_COINS) as [OnrampCoin, ...OnrampCoin[]]), z.enum(['buy', 'sell'])]).parse(a); const acct = svc._account(id); if (acct.kind === 'watch' || acct.network !== 'mainnet' || acct.family !== ONRAMP_COINS[coin].family) throw new Error('Choose a signing account on the main network for that coin'); d.openExternal(transakUrl(ONRAMP.transakKey, coin, acct.address, side)) },
+    onrampInfo: () => ({ enabled: !!ONRAMP.endpoint }),
+    onrampOpen: async (...a) => { const [id, coin, side] = z.tuple([Str(64), z.enum(Object.keys(ONRAMP_COINS) as [OnrampCoin, ...OnrampCoin[]]), z.enum(['buy', 'sell'])]).parse(a); const acct = svc._account(id); if (acct.kind === 'watch' || acct.network !== 'mainnet' || acct.family !== ONRAMP_COINS[coin].family) throw new Error('Choose a signing account on the main network for that coin'); d.openExternal(await widgetUrl(ONRAMP.endpoint, coin, acct.address, side)) },
     pnlReport: w(z.tuple([Cur]), ([c]) => d.pnl.report(c)),
     pnlExport: w(z.tuple([Cur]), async ([c]) => d.files.saveText(`slint-gains-${c}.csv`, await d.pnl.csv(c), [{ name: 'CSV', extensions: ['csv'] }])),
     resolveName: w(z.tuple([Str(100)]), ([n]) => resolveName(n)),

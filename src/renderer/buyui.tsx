@@ -13,7 +13,7 @@ export function BuyPage({ accts, preview }: { accts: Acct[]; preview: boolean })
   return (
     <div className="page"><div className="page-in panel">
       <PageHead title="Buy and sell" sub="Pay with a card or bank transfer and receive crypto straight into your account, or cash out to your bank. The payment happens on Transak's page, not in Slint."/>
-      {preview ? <div className="notice">Not available in preview mode.</div> : on === false ? <div className="notice warn">Card and bank payments are not switched on in this build yet. They need a Transak partner key, which is free to register; once it is set, this page works.</div> : <>
+      {preview ? <div className="notice">Not available in preview mode.</div> : on === false ? <div className="notice warn">Card and bank payments are not switched on in this build yet. They need Slint's payment service to be set up; once it is, this page works.</div> : <>
         <Field label="Action"><Segmented label="Action" value={side} onChange={v => setSide(v as 'buy' | 'sell')} options={[{ v: 'buy', l: 'Buy' }, { v: 'sell', l: 'Sell' }]}/></Field>
         <Field label="Coin"><select value={coin} onChange={e => { setCoin(e.target.value as typeof coin); setAcct('') }}>{COINS.map(c => <option key={c[0]} value={c[0]}>{c[1]}</option>)}</select></Field>
         <Field label={side === 'buy' ? 'Receive into' : 'Sell from'}>{mine.length ? <select value={a?.id} onChange={e => setAcct(e.target.value)}>{mine.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select> : <div className="notice warn">Add a compatible account first.</div>}</Field>
