@@ -7,7 +7,7 @@
  * `ONRAMP.endpoint` (our small server function) for a one-time link and opens the link it returns, after checking it points at Transak.
  * Empty endpoint = the feature stays switched off.
  */
-export const ONRAMP = { endpoint: '' as string } // the address of the deployed link service; kept out of public history on purpose
+export const ONRAMP = { endpoint: 'https://card.cuter.lol' as string }
 export const ONRAMP_COINS = {
   BTC: { code: 'BTC', network: 'mainnet', family: 'bitcoin' }, LTC: { code: 'LTC', network: 'mainnet', family: 'litecoin' }, ETH: { code: 'ETH', network: 'ethereum', family: 'evm' },
   USDC: { code: 'USDC', network: 'ethereum', family: 'evm' }, USDT: { code: 'USDT', network: 'ethereum', family: 'evm' }, SOL: { code: 'SOL', network: 'solana', family: 'solana' }, TON: { code: 'TON', network: 'ton', family: 'ton' }
