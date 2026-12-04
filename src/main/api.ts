@@ -121,6 +121,7 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     subDelete: w(z.tuple([Str(64)]), ([id]) => svc.deleteSubPlan(id)),
     subView: w(z.tuple([Str(64)]), ([id]) => d.sub.view(id)),
     subRun: w(z.tuple([Str(64), z.enum(['topup', 'collect'])]), ([id, m]) => d.sub.run(id, m)),
+    accountBalances: w(z.tuple([Str(160)]), ([id]) => d.portfolio.balancesFor(id)),
     copyText: w(z.tuple([Str(2000)]), ([t]) => { d.copyText(t); return true }),
     nftList: w(z.tuple([Env]), ([e]) => d.nfts.list(e)),
     nftImage: w(z.tuple([Str(2100)]), ([u]) => d.nfts.image(u)),

@@ -5,6 +5,7 @@ import { fmtUnits } from '../shared/format'
 import { parseUnits } from '../core/amounts'
 import { Field, PageHead, Segmented } from './components/ui'
 import type { Acct } from './types'
+import { FromAccountField, useFromAccount } from './fromaccount'
 
 const pct = (bps: number) => `${(bps / 100).toFixed(bps % 100 ? 2 : 0)}%`
 const u = (v: string, d: number) => fmtUnits(v, d, Math.min(d, 8))
@@ -23,7 +24,7 @@ export function SwapPage({ accts, assets, env, preview, onChanged }: { accts: Ac
   const isTon = net === 'ton'; const isSol = net === 'solana'; const fam = isTon ? 'ton' : isSol ? 'solana' : 'evm'
   const held = useMemo(() => assets.filter(a => a.network === net && a.balanceBase !== null && a.balanceBase !== '0' && (isTon || isSol ? a.chain === fam && (a.native || a.listed) : a.chain === 'evm' && (a.listed || a.source === 'custom'))), [assets, net, isTon])
   const sell = held.find(a => a.id === (sellId || held[0]?.id)); const sellKey = sell?.id ?? ''
-  const acct = accts.find(a => a.family === fam && a.network === 'mainnet' && a.kind !== 'watch' && (!sell || sell.accountIds.includes(a.id))) ?? accts.find(a => a.family === fam && a.network === 'mainnet' && a.kind !== 'watch')
+  const from = useFromAccount(accts, fam, sell?.id, preview); const acct = from.acct
   const buyOptions = tokens.filter(t => `${net}:mainnet:${t.native ? 'native' : t.address}`.toLowerCase() !== sellKey.toLowerCase())
   const buy = buyOptions.find(t => `${net}:mainnet:${t.native ? 'native' : t.address}`.toLowerCase() === buyId.toLowerCase()) ?? buyOptions[0]
   const buyKey = buy ? `${net}:mainnet:${buy.native ? 'native' : buy.address}` : ''
@@ -65,6 +66,7 @@ export function SwapPage({ accts, assets, env, preview, onChanged }: { accts: Ac
           <div className="row"><select style={{ flex: 1 }} value={sellKey} onChange={e => { setSellId(e.target.value); setMax(false) }}>{held.map(a => <option key={a.id} value={a.id}>{a.symbol} · balance {fmtUnits(a.balanceBase!, a.decimals, Math.min(a.decimals, 6))}</option>)}</select>
             <input style={{ flex: 1 }} inputMode="decimal" value={max ? 'Maximum available' : amount} disabled={max} onChange={e => setAmount(e.target.value)} placeholder="0.0" aria-label="Amount to sell"/>
             <button className="ghost-btn" onClick={() => setMax(m => !m)} aria-pressed={max}>{max ? 'Enter amount' : 'Max'}</button></div></Field>
+        {sell && <FromAccountField h={from} decimals={sell.decimals} symbol={sell.symbol}/>}
         <div style={{ display: 'grid', placeItems: 'center', color: 'var(--ink3)' }}><ArrowDownUp size={18}/></div>
         <Field label="You receive"><select value={buyKey} onChange={e => setBuyId(e.target.value)}>{buyOptions.map(t => <option key={t.address} value={`${net}:mainnet:${t.native ? 'native' : t.address}`}>{t.symbol} · {t.name}{t.verified ? '' : ' · unverified'}</option>)}</select></Field>
         <Field label="Slippage tolerance" hint="The most the price may move against you before the swap cancels itself.">

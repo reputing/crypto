@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { formatUnits } from 'viem'
 import type { AssetView, Currency, Env, HistoryView, NetStatus, PortfolioView } from '../shared/types'
-import { NETS, type NetDef } from '../core/networks'
+import { NETS, NET_BY_KEY, type NetDef } from '../core/networks'
 import { findToken, unverifiedFor, verifiedFor } from '../core/tokens'
 import { evmBalances, solBalances, tonBalances, utxoBalance, pools } from '../core/providers/chains'
 import type { PriceProvider, Quote } from '../core/providers/prices'
@@ -170,6 +170,13 @@ export class PortfolioService {
     const e = this.entries.get(`${netKey}|${address}`); if (!e) return null
     if (!contract) return BigInt(e.native)
     const h = e.held.find(x => x.address.toLowerCase() === contract.toLowerCase()); return h ? BigInt(h.balance) : 0n
+  }
+  /** Last-read balance of one asset (`net:env:native|contract`) in each of your signing accounts on its network. */
+  balancesFor(assetId: string): { accountId: string; balanceBase: string | null }[] {
+    const [net, env, ...rest] = assetId.split(':'); const id = rest.join(':'); const n = NET_BY_KEY[net]; if (!n || n.env !== env) return []
+    return this.getAccounts().filter(a => a.family === n.family && a.network === n.env && a.kind !== 'watch').map(a => {
+      const b = this.balanceOf(net, a.address, id === 'native' ? undefined : id); return { accountId: a.id, balanceBase: b === null ? null : b.toString() }
+    })
   }
   /** Registry-verified tokens last read at one address (never discovered or unverified ones), with balances. */
   heldTokens(netKey: string, address: string): { address: string; balance: string; decimals: number; listed: boolean }[] {

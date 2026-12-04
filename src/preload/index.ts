@@ -136,6 +136,7 @@ const api = {
   subDelete: (id: string) => call<SubPlan[]>('subDelete', id),
   subView: (id: string) => call<SubView>('subView', id),
   subRun: (id: string, mode: 'topup' | 'collect') => call<SubResult[]>('subRun', id, mode),
+  accountBalances: (assetId: string) => call<{ accountId: string; balanceBase: string | null }[]>('accountBalances', assetId),
   copyText: (t: string) => call<boolean>('copyText', t),
   nftList: (env: 'mainnet' | 'testnet') => call<NftList>('nftList', env),
   nftImage: (url: string) => call<string | null>('nftImage', url),

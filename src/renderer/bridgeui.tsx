@@ -5,6 +5,7 @@ import { fmtUnits } from '../shared/format'
 import { parseUnits } from '../core/amounts'
 import { Field, PageHead, Segmented } from './components/ui'
 import type { Acct } from './types'
+import { FromAccountField, useFromAccount } from './fromaccount'
 
 const pct = (bps: number) => `${(bps / 100).toFixed(bps % 100 ? 2 : 0)}%`
 const u = (v: string, d: number) => fmtUnits(v, d, Math.min(d, 8))
@@ -36,7 +37,7 @@ export function BridgePage({ accts, assets, env, preview, onChanged }: { accts: 
   const sell = held.find(a => a.id === (sellId || held[0]?.id))
   const buyOptions = list.filter(a => a.id.toLowerCase() !== (sell?.id ?? '').toLowerCase())
   const buy = buyOptions.find(a => a.id === buyId) ?? buyOptions.find(a => a.net !== sell?.network) ?? buyOptions[0]
-  const acct = sell ? accts.find(a => a.family === sell.chain && a.network === 'mainnet' && a.kind !== 'watch' && sell.accountIds.includes(a.id)) ?? accts.find(a => a.family === sell.chain && a.network === 'mainnet' && a.kind !== 'watch') : undefined
+  const from = useFromAccount(accts, sell?.chain ?? '', sell?.id, preview); const acct = sell ? from.acct : undefined
   const groups = useMemo(() => { const m = new Map<string, BridgeAsset[]>(); for (const a of buyOptions) m.set(a.networkLabel, [...(m.get(a.networkLabel) ?? []), a]); return [...m.entries()] }, [buyOptions])
 
   if (preview) return <div className="page"><div className="page-in panel"><PageHead title="Cross-chain"/><div className="notice">Cross-chain swaps are not available in preview mode.</div></div></div>
@@ -69,6 +70,7 @@ export function BridgePage({ accts, assets, env, preview, onChanged }: { accts: 
         <Field label="You sell" hint={held.length ? undefined : 'No supported assets with a balance. Receive some first.'}>
           <div className="row"><select style={{ flex: 1 }} value={sell?.id ?? ''} onChange={e => setSellId(e.target.value)}>{held.map(a => <option key={a.id} value={a.id}>{a.symbol} on {a.chainLabel} · balance {fmtUnits(a.balanceBase!, a.decimals, Math.min(a.decimals, 6))}</option>)}</select>
             <input style={{ flex: 1 }} inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.0" aria-label="Amount to sell"/></div></Field>
+        {sell && <FromAccountField h={from} decimals={sell.decimals} symbol={sell.symbol}/>}
         <div style={{ display: 'grid', placeItems: 'center', color: 'var(--ink3)' }}><ArrowDownUp size={18}/></div>
         <Field label="You receive">
           <select value={buy?.id ?? ''} onChange={e => setBuyId(e.target.value)}>{groups.map(([label, items]) => <optgroup key={label} label={label}>{items.map(a => <option key={a.id} value={a.id}>{a.symbol}{a.native ? '' : ` · ${a.name}`}</option>)}</optgroup>)}</select></Field>
