@@ -24,6 +24,20 @@ export const FEES = {
   solAddress: '' as string      // <- a Solana address you control
 }
 export const MAX_SEND_FEE_BPS = 500
+
+/**
+ * Automatic conversion of collected fees (opt-in, runs only in the install that owns the fee addresses).
+ * Fees arrive in whatever asset people sold or sent, on several chains. If one of the fee addresses above is an account in THIS wallet, and
+ * `enabled` is true, Slint periodically swaps the registry-verified, priced assets sitting there into one payout stablecoin per chain,
+ * through the normal swap engines with no Slint fee on these swaps. Native coins keep a gas reserve. Nothing here runs for anyone else.
+ * Bitcoin and Litecoin cannot be swapped on their own chains and stay as they are.
+ */
+export const CONVERT = {
+  enabled: false,           // <- set to true on the owner's install to switch automatic conversion on
+  minUsd: 25,               // do not bother converting less than this much at once (gas would eat it)
+  keepNativeUsd: 15,        // native coin kept back for the gas of future conversions
+  payout: { evm: 'USDC', solana: 'USDC', ton: 'USDT' } as Record<'evm' | 'solana' | 'ton', string>
+}
 /**
  * Bitrefill (gift cards, eSIMs, phone refills paid in crypto). Slint's share comes from Bitrefill's affiliate programme:
  * links carry your referral code and Bitrefill pays you a commission; the shopper pays the same price as on bitrefill.com.

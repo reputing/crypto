@@ -171,6 +171,10 @@ export class PortfolioService {
     if (!contract) return BigInt(e.native)
     const h = e.held.find(x => x.address.toLowerCase() === contract.toLowerCase()); return h ? BigInt(h.balance) : 0n
   }
+  /** Registry-verified tokens last read at one address (never discovered or unverified ones), with balances. */
+  heldTokens(netKey: string, address: string): { address: string; balance: string; decimals: number; listed: boolean }[] {
+    return (this.entries.get(`${netKey}|${address}`)?.held ?? []).filter(h => h.listed && h.source === 'registry').map(h => ({ address: h.address, balance: h.balance, decimals: h.decimals, listed: h.listed }))
+  }
   /** Re-read one network now (used before showing or running a sub-wallet plan, so amounts are not stale). */
   async refreshNet(env: Env, netKey: string) { await this.refresh(env, netKey); this.persist() }
 

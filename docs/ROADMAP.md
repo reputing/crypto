@@ -26,6 +26,8 @@ Status of the feature list requested on 2026-12-03. "Built" means implemented, u
 | 24 | Languages | Spanish, Portuguese, Turkish, Russian, French, German through shared components, navigation and common strings. **Gap:** page-specific copy is still English. |
 | Shop | Bitrefill | Sandboxed in-app window restricted to Bitrefill pages, with your referral code (`SHOP.bitrefillRef`). **Limit:** a true middleman margin (you set the price) needs Bitrefill's Business API; the referral commission is what is available without a contract. |
 | Usernames | Handles on a separate Supabase project | Claim `@name`, public profile with the addresses you choose, find people, follow privately, tip, watch their public wallets. Writes are signed by a key derived from your phrase, the server holds no secret that the app needs, and every profile row is re-verified in the app. **Off until `src/shared/handles-config.ts` is filled in**; setup is in `supabase/usernames/README.md`. |
+| Send fee | 2% on sends to other people | Shown in the review, charged as a separate transfer after the send confirms (details in docs/FEES.md). Off until the per-chain fee addresses are set. |
+| Fee conversion | Auto-convert collected fees | Opt-in (`CONVERT.enabled`), runs only where the fee address is an account in the wallet, swaps verified priced assets into USDC/USDT with no fee. Not tested with real funds. |
 | fix | Swap TON to ETH and the rest | The old swap screen only knew one chain at a time; cross-chain covers every pair. Trades tab removed as requested. |
 
 ## Not built, and why
@@ -34,4 +36,4 @@ Status of the feature list requested on 2026-12-03. "Built" means implemented, u
 - **Hardware wallets (Ledger, Trezor).** Needs the device protocols (WebHID/USB) and a device to test against; building it blind would ship unverified signing code. Not started.
 
 ## To wire (once you have the values)
-`src/shared/fees.ts`: `FEES.evmAddress`, `FEES.tonAddress` (swap fee), `FEES.nearAccount` (bridge fee), `SHOP.bitrefillRef`. `src/core/onramp.ts`: `ONRAMP.transakKey`. `src/shared/handles-config.ts`: Supabase URL and anon key. Check the legal position of each fee before shipping to the public (see FEES.md).
+`src/shared/fees.ts`: `FEES.evmAddress`, `FEES.tonAddress`, `FEES.btcAddress`, `FEES.ltcAddress`, `FEES.solAddress` (swap and send fees), `FEES.nearAccount` (bridge fee), `CONVERT.enabled` (auto-conversion), `SHOP.bitrefillRef`. `src/core/onramp.ts`: `ONRAMP.transakKey`. `src/shared/handles-config.ts`: Supabase URL and anon key. Check the legal position of each fee before shipping to the public (see FEES.md).

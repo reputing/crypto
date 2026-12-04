@@ -29,3 +29,22 @@ The review shows the fee amount, the percentage and the full receiving address b
 * A fee on users' trades can have legal, tax and licensing consequences depending on where you operate and who your users are. Take advice before shipping it to the public.
 * The fee transfer is a normal transaction paid for by the user's gas, signed with the user's key only after they confirmed the review.
 * A swap that succeeded followed by a failed fee transfer (for example, the user's balance changed in between) shows as such; the swap is not reversed.
+
+# Send fee
+
+When someone sends coins to another person, Slint can take `FEES.sendBps` (default 2%) of the amount as a separate transfer of the same asset. **Off until the address for that chain is set** (`evmAddress`, `tonAddress`, `btcAddress`, `ltcAddress`, `solAddress` in `src/shared/fees.ts`). Test networks never charge it.
+
+* The review shows the fee line, its amount, the full receiving address and the remaining balance **before** the person confirms. "Send max" leaves room for the payment, its fee and the network fees.
+* Never charged on: moves between your own accounts, sub-wallet top-ups, bridge deposits, swaps (they have their own fee), collectibles, or the fee transfer itself. Bitcoin/Litecoin fees under 1000 base units are skipped (dust).
+* It is **not** taken in the same transaction. After the original send is **confirmed**, a saved queue (`fee-queue.json`) sends the fee. So a failed send never costs a fee, and chains that count transactions in order (TON, Bitcoin change) cannot collide. If the app is closed or locked at that moment, the fee goes out next time it is open and unlocked; after 5 failures or 48 hours it is dropped and recorded, never retried forever.
+* The person pays a second network fee for it, which the review says.
+
+# Automatic conversion of collected fees
+
+Fees arrive as whatever people sold or sent, on several chains. `CONVERT` in `src/shared/fees.ts` (**off by default**) lets the owner's own install turn them into one stablecoin per chain (USDC on EVM and Solana, USDT on TON).
+
+* It acts only when a configured fee address is a **signing account in this wallet** and `CONVERT.enabled` is true. On everyone else's install it does nothing.
+* Only registry-verified tokens with a live price are swapped (an airdropped scam token is never touched); native coins keep `keepNativeUsd` back for gas; amounts under `minUsd` wait. Any price-impact warning cancels that attempt and the asset backs off for 6 hours. At most one swap per pass, every 15 minutes.
+* It uses swap engines configured with **no Slint fee**, so the owner does not pay a fee to themselves. Results are recorded in `fee-convert.json`.
+* Bitcoin and Litecoin cannot be swapped on their own chains and stay as they are.
+* Conversion costs gas and slippage on every swap. On Ethereum mainnet small balances are not worth converting; the `minUsd` floor is a guess to adjust once you see real numbers. It signs without a review screen because you turned it on, so test with small amounts first.
