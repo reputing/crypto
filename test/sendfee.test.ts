@@ -45,6 +45,12 @@ describe('send fee helpers', () => {
 })
 
 describe('send fee in the service', () => {
+  it('a different rate can be requested for one transfer (cross-chain swaps use 1%, not the 2% send fee)', async () => {
+    expect(sendFeeCfg('evm', 'mainnet', { ...FEES, evmAddress: FEE, sendBps: 200 }, 100)).toEqual({ bps: 100, address: FEE }); expect(sendFeeCfg('evm', 'mainnet', { ...FEES, evmAddress: FEE }, 0)).toBeNull()
+    expect(() => sendFeeCfg('evm', 'mainnet', { ...FEES, evmAddress: FEE }, 900)).toThrow(/maximum/)
+    const m = mk(); m.send.feeCfg = (_f, _e, b) => ({ bps: b ?? 200, address: FEE })
+    const r = await m.send.prepare(P(m), { fee: true, feeBps: 100 }); expect(r.slintFee).toEqual({ bps: 100, amountBase: (25n * 10n ** 14n).toString(), to: FEE })
+  })
   it('shows the fee in the review and reduces what remains', async () => {
     const m = mk(); const r = await m.send.prepare(P(m), { fee: true })
     expect(r.slintFee).toEqual({ bps: 200, amountBase: (5n * 10n ** 15n).toString(), to: FEE }); expect(r.lines.some(l => /Slint service fee \(2%\)/.test(l.label))).toBe(true)

@@ -9,9 +9,12 @@ export const FEES = {
   swapBps: 500,                 // 5.00%
   evmAddress: '0x401613D9221905aE58B7290d6A9304A7C077f0e2' as string,     // receives swap and send fees on every EVM network
   tonAddress: 'UQANJH8FtEJ6f7D2O10tA3mOhpOtuhgZ3Pz0RhkGMs7EUtnD' as string,     // receives TON swap and send fees
-  /** Cross-chain swaps: the fee is collected by the provider out of the swap itself (no separate transfer), paid to this NEAR account. Empty = no fee. */
+  /**
+   * Cross-chain swaps: Slint takes this share of what is sold as a separate transfer, on the chain it is sold from, to that chain's address below
+   * (the same ones as the send fee), after the deposit to the exchange confirms. Slint collects it itself: the provider's own fee feature pays
+   * out on its schedule, takes a cut on top, and was unproven. 0 = no fee. A chain with no address below has none.
+   */
   bridgeBps: 100,               // 1.00%
-  nearAccount: 'ddlg.near' as string,    // <- a NEAR account or implicit account you control, e.g. 'yourname.near'
   /**
    * Send fee: a share of what a person sends to someone else (never of moves between their own accounts, sub-wallet top-ups or collectibles).
    * Shown in the review before they confirm. Taken as a separate transfer of the same asset AFTER their send has confirmed, to the address

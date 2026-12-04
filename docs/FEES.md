@@ -39,6 +39,14 @@ When someone sends coins to another person, Slint can take `FEES.sendBps` (defau
 * It is **not** taken in the same transaction. After the original send is **confirmed**, a saved queue (`fee-queue.json`) sends the fee. So a failed send never costs a fee, and chains that count transactions in order (TON, Bitcoin change) cannot collide. If the app is closed or locked at that moment, the fee goes out next time it is open and unlocked; after 5 failures or 48 hours it is dropped and recorded, never retried forever.
 * The person pays a second network fee for it, which the review says.
 
+# Cross-chain swap fee
+
+Slint takes `FEES.bridgeBps` (default 1%) of what is sold, **on top of the amount**, as a separate transfer of the same coin to that chain's fee address (the same addresses as the send fee). It is queued when the deposit to the exchange is confirmed and sent by the same collector as the send fee, so a failed deposit never costs a fee. The review shows the amount, the percentage and the receiving address.
+
+* Why not the provider's own fee feature (NEAR Intents `appFees`): it pays out on the provider's schedule, adds 0.25% for the provider on top, and was not seen paying out in a live test. Collecting it ourselves needs no API key and no server.
+* The provider still charges its own fee inside the swap (about 0.25% without a partner API key). Users see the amount they receive in the quote.
+* A chain with no fee address, or `bridgeBps` 0, takes no fee.
+
 # Automatic conversion of collected fees
 
 Fees arrive as whatever people sold or sent, on several chains. `CONVERT` in `src/shared/fees.ts` (**off by default**) lets the owner's own install turn them into one stablecoin per chain (USDC on EVM and Solana, USDT on TON).

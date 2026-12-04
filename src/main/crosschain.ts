@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import type { BridgeAsset, BridgeReview, BridgeStatus } from '../shared/types'
+import type { BridgeAsset, BridgeReview, BridgeStatus, Family } from '../shared/types'
 import { FEES, MAX_BRIDGE_FEE_BPS } from '../shared/fees'
 import { NET_BY_KEY } from '../core/networks'
 import { formatPlain, parseUnits } from '../core/amounts'
 import { validateAddress } from '../core/address'
 import { findToken } from '../core/tokens'
+import { feeOn, sendFeeCfg } from '../core/sendfee'
 import { INTENTS_CHAIN, bridgeProgress, bridgeTokens, findBridgeToken, requestQuote, type BridgeProgress, type BridgeToken, type QuoteReq, type QuoteRes } from '../core/providers/intents'
 import type { WalletService } from './service'
 import type { SendService } from './send'
@@ -34,11 +35,11 @@ export class CrossChainService {
       .sort((a, b) => Object.keys(INTENTS_CHAIN).indexOf(a.net) - Object.keys(INTENTS_CHAIN).indexOf(b.net) || Number(b.native) - Number(a.native) || a.symbol.localeCompare(b.symbol))
   }
 
-  private fee() {
-    const addr = FEES.nearAccount.trim(); if (!addr || FEES.bridgeBps <= 0) return null
+  /** Slint's cross-chain fee for a sale on `family`: a separate transfer after the deposit confirms. null when none applies (0%, or no fee address for that chain). */
+  private fee(family: Family, amount: bigint) {
     if (FEES.bridgeBps > MAX_BRIDGE_FEE_BPS) throw new Error('The configured Slint cross-chain fee is above the allowed maximum')
-    if (!/^[a-z0-9._-]{2,64}$/.test(addr)) throw new Error('The configured Slint NEAR fee account is not valid')
-    return { bps: FEES.bridgeBps, recipient: addr }
+    const cfg = sendFeeCfg(family, 'mainnet', FEES, FEES.bridgeBps); if (!cfg) return null
+    const amountBase = feeOn(amount, cfg.bps, family); return amountBase > 0n ? { bps: cfg.bps, amountBase, to: cfg.address } : null
   }
 
   async quote(p: { accountId: string; from: string; to: string; amount: string; recipient?: string; slippageBps?: number }): Promise<BridgeReview> {
@@ -61,11 +62,11 @@ export class CrossChainService {
     if (!validateAddress(dn.family, 'mainnet', recipient)) throw new Error(`That is not a valid ${dn.label} address`)
     const own = this.svc.accounts().some(a => a.family === dn.family && a.network === 'mainnet' && a.address.toLowerCase() === recipient.toLowerCase())
 
-    const fee = this.fee()
-    const q = await this.ports.quote({ origin, dest, amount, refundTo: acct.address, recipient, slippageBps: slip, deadlineMs: this.now() + 30 * 60_000, feeBps: fee?.bps, feeRecipient: fee?.recipient })
+    const fee = this.fee(on.family, amount)
+    const q = await this.ports.quote({ origin, dest, amount, refundTo: acct.address, recipient, slippageBps: slip, deadlineMs: this.now() + 30 * 60_000 })
     // Dry-run the deposit transfer NOW, so a balance that cannot cover the amount plus its network fee is reported before anyone confirms
     // (the provider's quote does not know about the fee, and the failure used to appear only after pressing confirm). Nothing is signed or held.
-    try { const pre = await this.send.prepare({ accountId: acct.id, assetId: origin.id, to: q.depositAddress, amount: formatPlain(amount, origin.decimals) }, { internal: true }); this.send.cancel(pre.id) }
+    try { const pre = await this.send.prepare({ accountId: acct.id, assetId: origin.id, to: q.depositAddress, amount: formatPlain(amount + (fee?.amountBase ?? 0n), origin.decimals) }, { internal: true }); this.send.cancel(pre.id) }
     catch (e) {
       const m = (e as Error).message.split('\n')[0]
       throw new Error(/insufficient|not enough|does not cover|balance/i.test(m) ? `${m}. Sell a little less so the network fee fits (for example leave about 0.1 ${origin.symbol} on a native coin).` : m)
@@ -81,7 +82,7 @@ export class CrossChainService {
       id: randomUUID(), expiresAt: this.now() + QUOTE_TTL, account: { id: acct.id, name: acct.name, address: acct.address },
       sell: { symbol: origin.symbol, decimals: origin.decimals, amountBase: amount.toString(), networkLabel: on.label },
       buy: { symbol: dest.symbol, decimals: dest.decimals, expectedBase: q.amountOut.toString(), minBase: q.minAmountOut.toString(), networkLabel: dn.label },
-      recipient, recipientIsOwn: own, depositAddress: q.depositAddress, timeEstimateSec: q.timeEstimateSec, slippageBps: slip, fee: fee ? { bps: fee.bps } : null, usdIn: q.amountInUsd, usdOut: q.amountOutUsd, warnings
+      recipient, recipientIsOwn: own, depositAddress: q.depositAddress, timeEstimateSec: q.timeEstimateSec, slippageBps: slip, fee: fee ? { bps: fee.bps, amountBase: fee.amountBase.toString(), to: fee.to } : null, usdIn: q.amountInUsd, usdOut: q.amountOutUsd, warnings
     }
     this.reviews.set(review.id, { review, status: { id: review.id, send: 'todo', provider: 'WAITING', finished: false, ok: false }, accountId: acct.id, assetId: origin.id, sellBase: amount, state: 'ready', at: this.now() })
     this.gc(); return review
@@ -105,7 +106,7 @@ export class CrossChainService {
     try {
       r.status.send = 'active'
       const amountText = formatPlain(r.sellBase, r.review.sell.decimals)
-      const rv = await this.send.prepare({ accountId: r.accountId, assetId: r.assetId, to: dep, amount: amountText })
+      const rv = await this.send.prepare({ accountId: r.accountId, assetId: r.assetId, to: dep, amount: amountText }, { fee: true, feeBps: FEES.bridgeBps })
       if (rv.to.toLowerCase() !== dep.toLowerCase() || BigInt(rv.amountBase) !== r.sellBase) { this.send.cancel(rv.id); throw new Error('The prepared transfer does not match the quote. Nothing was sent.') }
       const done = await this.send.confirm(rv.id)
       r.status.send = 'done'; r.status.sendHash = done.hash; r.status.sendUrl = done.explorerUrl

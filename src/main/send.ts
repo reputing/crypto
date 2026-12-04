@@ -53,7 +53,7 @@ export class SendService {
   }
 
   /** Send-fee setting per chain. Replaceable in tests. */
-  feeCfg: (family: Family, env: Env) => SendFeeCfg | null = (f, e) => sendFeeCfg(f, e)
+  feeCfg: (family: Family, env: Env, bps?: number) => SendFeeCfg | null = (f, e, b) => sendFeeCfg(f, e, undefined, b)
   /** Called once a send that carries a Slint fee has gone out; the collector takes it from there. */
   onFee: (job: FeeJobInput) => void = () => {}
 
@@ -75,12 +75,12 @@ export class SendService {
 
   /**
    * `opts.fee`: this is a person sending to someone else, so Slint's send fee may apply (the review shows it). Never set for moves between
-   * your own accounts, sub-wallets, bridge deposits or the fee transfer itself. `opts.internal` skips the spending-limit hold (used for the fee transfer).
+   * your own accounts, sub-wallets or the fee transfer itself. `opts.feeBps` charges a different rate than the send fee (cross-chain swaps use their own). `opts.internal` skips the spending-limit hold (used for the fee transfer).
    */
-  async prepare(p: PrepareParams, opts: { fee?: boolean; internal?: boolean } = {}): Promise<SendReview> {
+  async prepare(p: PrepareParams, opts: { fee?: boolean; feeBps?: number; internal?: boolean } = {}): Promise<SendReview> {
     let { acct, n, prepared } = await this.build(p)
     let guard = checkRecipient(prepared.review.to, this.trusted(n.family, n.env))
-    const cfg = opts.fee && !opts.internal && guard.known !== 'own' ? this.feeCfg(n.family, n.env) : null
+    const cfg = opts.fee && !opts.internal && guard.known !== 'own' ? this.feeCfg(n.family, n.env, opts.feeBps) : null
     let fee = 0n
     if (cfg) {
       const r0 = prepared.review; const dec = r0.decimals

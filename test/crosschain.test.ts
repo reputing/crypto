@@ -4,6 +4,7 @@ import { WalletService } from '../src/main/service'
 import { CrossChainService, type BridgePorts } from '../src/main/crosschain'
 import { findBridgeToken, parseQuote, toBridgeTokens, type RawToken } from '../src/core/providers/intents'
 import type { SendService } from '../src/main/send'
+import { FEES } from '../src/shared/fees'
 
 const M = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 const RAW: RawToken[] = [
@@ -70,7 +71,7 @@ describe('cross-chain service', () => {
     const { cross, ton, sent, setProgress } = mk()
     const r = await cross.quote({ accountId: ton.id, from: 'ton:mainnet:native', to: 'ethereum:mainnet:native', amount: '5' })
     cross.confirm(r.id); expect(() => cross.confirm(r.id)).toThrow(/already started/)
-    await new Promise(res => setTimeout(res, 30)); expect(sent).toEqual([{ to: DEP, amount: '5' }, { to: DEP, amount: '5' }]); // the quote's dry run, then the real transfer; expect(cross.status(r.id)).toMatchObject({ send: 'done', sendHash: 'abc', finished: false })
+    await new Promise(res => setTimeout(res, 30)); expect(sent).toEqual([{ to: DEP, amount: '5.05' }, { to: DEP, amount: '5' }]); // the quote's dry run (amount plus Slint's 1%), then the real transfer; expect(cross.status(r.id)).toMatchObject({ send: 'done', sendHash: 'abc', finished: false })
     setProgress({ state: 'SUCCESS', outHash: '0xfeed', outUrl: 'https://etherscan.io/tx/0xfeed' })
     await new Promise(res => setTimeout(res, 40)); expect(cross.status(r.id)).toMatchObject({ finished: true, ok: true, outHash: '0xfeed' })
   })
@@ -81,6 +82,21 @@ describe('cross-chain service', () => {
     const b = mk(); const q2 = await b.cross.quote({ accountId: b.ton.id, from: 'ton:mainnet:native', to: 'ethereum:mainnet:native', amount: '5' })
     ;(b.cross as any).send.prepare = async (p: any) => ({ id: 'z', to: 'EQ-other', amountBase: '5000000000' })
     b.cross.confirm(q2.id); await new Promise(res => setTimeout(res, 30)); expect(b.cross.status(q2.id)).toMatchObject({ send: 'failed', finished: true }); expect(b.cross.status(q2.id).error).toMatch(/does not match/)
+  })
+  it('charges Slint\'s own cross-chain fee as a separate transfer, shown in the review and requested at the bridge rate', async () => {
+    const m = mk(); const opts: any[] = []
+    ;(m.cross as any).send.prepare = async (p: any, o: any) => { opts.push(o); return { id: 'r1', to: p.to, amountBase: '5000000000' } }
+    const r = await m.cross.quote({ accountId: m.ton.id, from: 'ton:mainnet:native', to: 'ethereum:mainnet:native', amount: '5' })
+    expect(r.fee).toEqual({ bps: 100, amountBase: '50000000', to: FEES.tonAddress }) // 1% of 5 TON
+    m.cross.confirm(r.id); await new Promise(res => setTimeout(res, 30))
+    expect(opts[1]).toEqual({ fee: true, feeBps: 100 })
+  })
+  it('takes no fee for a chain with no fee address, or when the rate is 0', async () => {
+    const m = mk(); const keep = { a: FEES.tonAddress, b: FEES.bridgeBps }
+    try {
+      ;(FEES as any).tonAddress = ''; expect((await m.cross.quote({ accountId: m.ton.id, from: 'ton:mainnet:native', to: 'ethereum:mainnet:native', amount: '5' })).fee).toBeNull()
+      ;(FEES as any).tonAddress = keep.a; ;(FEES as any).bridgeBps = 0; expect((await m.cross.quote({ accountId: m.ton.id, from: 'ton:mainnet:native', to: 'ethereum:mainnet:native', amount: '5' })).fee).toBeNull()
+    } finally { (FEES as any).tonAddress = keep.a; (FEES as any).bridgeBps = keep.b }
   })
   it('refuses a quote the balance cannot pay for, before anything is confirmed', async () => {
     const m = mk(); let real = 0

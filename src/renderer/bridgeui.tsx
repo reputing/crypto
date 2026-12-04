@@ -90,7 +90,7 @@ export function BridgePage({ accts, assets, env, preview, onChanged }: { accts: 
           <div><dt>Minimum received</dt><dd>{u(review.buy.minBase, review.buy.decimals)} {review.buy.symbol} <small className="muted">at {pct(review.slippageBps)} slippage</small></dd></div>
           <div><dt>Paid out to</dt><dd>{review.recipientIsOwn ? 'Your own account' : <b>Another address</b>}<div className="mono">{review.recipient}</div></dd></div>
           <div><dt>Deposit address</dt><dd><div className="mono">{review.depositAddress}</div><small className="muted">One-time address from the swap service. Slint sends your {review.sell.symbol} here for you.</small></dd></div>
-          <div><dt>Slint fee</dt><dd>{review.fee ? <>{pct(review.fee.bps)} <small className="muted">taken from the swap by the provider; already included in the amounts above</small></> : 'None'}</dd></div>
+          <div><dt>Slint fee</dt><dd>{review.fee ? <>{pct(review.fee.bps)} · {u(review.fee.amountBase, review.sell.decimals)} {review.sell.symbol} <small className="muted">sent to {review.fee.to} as a separate transfer after the deposit confirms, on top of the amount you sell. It costs a second network fee.</small></> : 'None'}</dd></div>
           {review.timeEstimateSec !== null && <div><dt>Time</dt><dd>about {review.timeEstimateSec < 90 ? `${review.timeEstimateSec} seconds` : `${Math.round(review.timeEstimateSec / 60)} minutes`} after the transfer confirms</dd></div>}
         </dl>
         {review.warnings.map((w, i) => <div key={i} className={i === review.warnings.length - 1 ? 'notice' : 'notice warn'}>{w}</div>)}

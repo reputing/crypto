@@ -134,7 +134,7 @@ export interface BridgeReview {
   sell: { symbol: string; decimals: number; amountBase: string; networkLabel: string }
   buy: { symbol: string; decimals: number; expectedBase: string; minBase: string; networkLabel: string }
   recipient: string; recipientIsOwn: boolean; depositAddress: string
-  timeEstimateSec: number | null; slippageBps: number; fee: { bps: number } | null
+  timeEstimateSec: number | null; slippageBps: number; fee: { bps: number; amountBase: string; to: string } | null
   usdIn: number | null; usdOut: number | null; warnings: string[]
 }
 export interface BridgeStatus {
