@@ -39,7 +39,7 @@ export function CoinsPage({ accts, env, preview, onReceive }: { accts: Acct[]; e
   return (
     <div className="page"><div className="page-in panel">
       <PageHead title="All coins" sub={`${coins.length} coins and tokens, each with the address that receives it. Slint supports ${new Set(coins.flatMap(c => c.members.map(m => m.network))).size} networks; pick the network when you receive.`}/>
-      <label className="row" style={{ gap: 8, marginBottom: 10 }}><Search size={16}/><input style={{ flex: 1 }} value={q} onChange={e => setQ(e.target.value)} placeholder="Search a coin, token or network" aria-label="Search coins"/></label>
+      <label style={{ position: 'relative', display: 'block', marginBottom: 14 }}><Search size={16} style={{ position: 'absolute', left: 12, top: 12, color: 'var(--ink3)' }}/><input className="input" style={{ paddingLeft: 34 }} value={q} onChange={e => setQ(e.target.value)} placeholder="Search a coin, token or network" aria-label="Search coins"/></label>
       {list.map(c => {
         const addr = preview ? null : addrFor(c)
         return (

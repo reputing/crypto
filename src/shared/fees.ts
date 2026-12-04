@@ -20,7 +20,7 @@ export const FEES = {
    */
   sendBps: 200,                 // 2.00%
   btcAddress: 'bc1qzn22yf0sfty90pcyen09kklg6dkvs85lffte95' as string,     // receives Bitcoin send fees
-  ltcAddress: '' as string,     // <- a Litecoin address you control
+  ltcAddress: 'ltc1qn5hf44gqdxx4nppg2grd705m5tlelxrm0p8s9m' as string,     // <- a Litecoin address you control
   solAddress: 'GqPB3FoftK2mVAvfFkH7N8cU4ASMb14wrW48WqsPt3gG' as string      // receives Solana send fees
 }
 export const MAX_SEND_FEE_BPS = 500

@@ -84,7 +84,6 @@ describe('send fee in the service', () => {
 
 describe('the configured fee addresses', () => {
   it('are all valid for their chain (a typo here would send fees nowhere)', () => {
-    for (const f of ['evm', 'ton', 'bitcoin', 'solana'] as const) expect(sendFeeCfg(f, 'mainnet'), f).not.toBeNull()
-    expect(sendFeeCfg('litecoin', 'mainnet')).toBeNull() // no Litecoin address given yet: no Litecoin fee
+    for (const f of ['evm', 'ton', 'bitcoin', 'litecoin', 'solana'] as const) expect(sendFeeCfg(f, 'mainnet'), f).not.toBeNull()
   })
 })
