@@ -136,6 +136,7 @@ const api = {
   subDelete: (id: string) => call<SubPlan[]>('subDelete', id),
   subView: (id: string) => call<SubView>('subView', id),
   subRun: (id: string, mode: 'topup' | 'collect') => call<SubResult[]>('subRun', id, mode),
+  copyText: (t: string) => call<boolean>('copyText', t),
   nftList: (env: 'mainnet' | 'testnet') => call<NftList>('nftList', env),
   nftImage: (url: string) => call<string | null>('nftImage', url),
   nftPrepare: (p: { accountId: string; network: string; standard: 'ERC-721' | 'ERC-1155' | 'TON'; contract: string; tokenId: string; to: string; amount?: string; label?: string }) => call<SendReview>('nftPrepare', p),

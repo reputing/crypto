@@ -2,10 +2,14 @@ import { useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { useT } from '../prefs'
 
+/** The packaged app runs from a file:// page where the browser clipboard API is refused, so the main process does the copy (it falls back to the browser API in preview). */
+export async function copyToClipboard(text: string) {
+  try { await window.slint.copyText(text) } catch { await navigator.clipboard.writeText(text) }
+}
 export function CopyButton({ text, label = 'Copy', className = '' }: { text: string; label?: string; className?: string }) {
   const [ok, setOk] = useState(false); const t = useT()
   return (
-    <button className={`ghost-btn ${className}`} onClick={async () => { try { await navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1500) } catch { /* clipboard blocked */ } }}>
+    <button className={`ghost-btn ${className}`} onClick={async () => { try { await copyToClipboard(text); setOk(true); setTimeout(() => setOk(false), 1500) } catch { /* clipboard blocked */ } }}>
       {ok ? <Check size={15}/> : <Copy size={15}/>}<span>{t(ok ? 'Copied' : label)}</span><span className="sr" role="status">{ok ? 'Copied to clipboard' : ''}</span>
     </button>
   )

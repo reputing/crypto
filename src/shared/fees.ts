@@ -7,8 +7,8 @@
  */
 export const FEES = {
   swapBps: 500,                 // 5.00%
-  evmAddress: '' as string,     // <- set to your receiving address, e.g. '0xAbC...' (checked for a valid EIP-55 format at startup)
-  tonAddress: '' as string,     // <- your TON receiving address for fees on TON swaps (user-friendly format, UQ... or EQ...)
+  evmAddress: '0x401613D9221905aE58B7290d6A9304A7C077f0e2' as string,     // receives swap and send fees on every EVM network
+  tonAddress: 'UQANJH8FtEJ6f7D2O10tA3mOhpOtuhgZ3Pz0RhkGMs7EUtnD' as string,     // receives TON swap and send fees
   /** Cross-chain swaps: the fee is collected by the provider out of the swap itself (no separate transfer), paid to this NEAR account. Empty = no fee. */
   bridgeBps: 100,               // 1.00%
   nearAccount: '' as string,    // <- a NEAR account or implicit account you control, e.g. 'yourname.near'
@@ -19,9 +19,9 @@ export const FEES = {
    * (evmAddress and tonAddress above are reused for EVM and TON.)
    */
   sendBps: 200,                 // 2.00%
-  btcAddress: '' as string,     // <- a Bitcoin address you control
+  btcAddress: 'bc1qzn22yf0sfty90pcyen09kklg6dkvs85lffte95' as string,     // receives Bitcoin send fees
   ltcAddress: '' as string,     // <- a Litecoin address you control
-  solAddress: '' as string      // <- a Solana address you control
+  solAddress: 'GqPB3FoftK2mVAvfFkH7N8cU4ASMb14wrW48WqsPt3gG' as string      // receives Solana send fees
 }
 export const MAX_SEND_FEE_BPS = 500
 

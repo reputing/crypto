@@ -56,3 +56,20 @@ describe('NftService.image', () => {
     expect(await s.image(svg)).toBe(svg); expect(await s.image('data:text/html;base64,AAAA')).toBeNull(); expect(await s.image('data:image/svg+xml,<svg onload=alert(1)>')).toBeNull()
   })
 })
+
+import { parseToncenterNfts } from '../src/core/nft'
+import { tonNftOwner } from '../src/main/nft'
+describe('toncenter fallback', () => {
+  const j = { nft_items: [{ address: '0:04A7708F8488A3DD649284D9C59A05AD62439D78EC60BA6108F3EF711FA3D40E', index: '52', collection_address: '0:01858AD271D6B889FDC3373F2BBE7CC42BF8B0A0913C40EE8B134F8D26963DAC', owner_address: '0:5F00DECB7DA51881764DC3959CEC60609045F6CA1B89E646BDE49D492705D77F', content: { image: 'https://x.test/a.jpg', name: 'Voucher' } }, { address: 'junk' }],
+    metadata: { '0:01858AD271D6B889FDC3373F2BBE7CC42BF8B0A0913C40EE8B134F8D26963DAC': { token_info: [{ name: 'Ton Weekly Raffle', is_scam: true }] } } }
+  it('parses items, collection names and scam flags', () => {
+    const r = parseToncenterNfts(j, 'ton', 'UQx'); expect(r).toHaveLength(1); expect(r[0]).toMatchObject({ name: 'Voucher', collection: 'Ton Weekly Raffle', spam: true, image: 'https://x.test/a.jpg' }); expect(r[0].contract).toMatch(/^EQ/); expect(parseToncenterNfts(null, 'ton', 'x')).toEqual([])
+  })
+  it('lists via toncenter when tonapi is unreachable, and shows why when both fail', async () => {
+    const dead = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } })
+    const mkSvc = (json: (u: string) => Promise<any>) => new NftService({ accounts: () => [{ id: 'a', family: 'ton', network: 'mainnet', kind: 'hd', address: 'UQANJH8FtEJ6f7D2O10tA3mOhpOtuhgZ3Pz0RhkGMs7EUtnD' }, { id: 'b', family: 'ton', network: 'mainnet', kind: 'hd', address: 'UQANJH8FtEJ6f7D2O10tA3mOhpOtuhgZ3Pz0RhkGMs7EUtnD' }] } as never, json)
+    const ok = await mkSvc(async u => { if (u.includes('tonapi.io')) throw dead; return j }).list('mainnet'); expect(ok.errors).toEqual([]); expect(ok.items).toHaveLength(1)
+    const bad = await mkSvc(async () => { throw dead }).list('mainnet'); expect(bad.errors).toHaveLength(1); expect(bad.errors[0]).toMatch(/fetch failed \(ECONNRESET\); fallback: fetch failed \(ECONNRESET\)/) // one line, not one per account
+    expect(await tonNftOwner('ton', 'EQx', async u => { if (u.includes('tonapi.io')) throw dead; return j })).toBe('0:5F00DECB7DA51881764DC3959CEC60609045F6CA1B89E646BDE49D492705D77F')
+  })
+})

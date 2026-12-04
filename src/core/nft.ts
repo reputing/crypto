@@ -48,6 +48,21 @@ export function parseTonNfts(json: unknown, network: string, owner: string, test
   return out
 }
 
+/** toncenter v3 `/nft/items?owner_address=`: the fallback when tonapi cannot be reached (some networks block it). */
+export function parseToncenterNfts(json: unknown, network: string, owner: string, testnet = false): NftItem[] {
+  const j = json as { nft_items?: unknown[]; metadata?: Record<string, any> }; if (!Array.isArray(j?.nft_items)) return []
+  const meta = j.metadata ?? {}; const out: NftItem[] = []
+  for (const raw of j.nft_items) {
+    const i = raw as any; let addr: string
+    try { addr = Address.parseRaw(String(i?.address)).toString({ bounceable: true, testOnly: testnet }) } catch { continue }
+    const im = meta[i.address]?.token_info?.[0]; const cm = meta[i.collection_address]?.token_info?.[0]
+    const collection = cap(cm?.name, 60) || 'No collection'; const image = im?.image ?? i.content?.image
+    out.push({ id: `${network}:${addr}`, standard: 'TON', network, contract: addr, tokenId: '', name: cap(im?.name ?? i.content?.name, 80) || `${collection} #${i.index ?? ''}`.trim(), collection, amount: '1',
+      image: typeof image === 'string' ? image.slice(0, 2000) : null, spam: !!(im?.is_scam || cm?.is_scam), owner })
+  }
+  return out
+}
+
 // ---- transfers
 const ERC721 = parseAbi(['function safeTransferFrom(address from, address to, uint256 tokenId)', 'function ownerOf(uint256 tokenId) view returns (address)'])
 const ERC1155 = parseAbi(['function safeTransferFrom(address from, address to, uint256 id, uint256 amount, bytes data)', 'function balanceOf(address account, uint256 id) view returns (uint256)'])

@@ -148,7 +148,7 @@ app.whenReady().then(() => {
     cb({ responseHeaders: { ...d.responseHeaders, ...(isDev ? {} : { 'Content-Security-Policy': [CSP] }) } }))
 
   const applyRpc = () => { try { setCustomRpc(svc.rpcOverrides()) } catch { setCustomRpc({}) } }
-  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, sub, watch, cross, pnl, duress, quick, people, nfts, chainHist, relaunchInto: pw => { process.env.SLINT_PROFILE = 'duress'; process.env.SLINT_DURESS_PW = pw; app.relaunch(); setTimeout(() => app.exit(0), 30) }, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u), openShop: u => openShopWindow(u, win) })
+  const api = buildApi({ svc, portfolio, activity, send, swap, updater, version: app.getVersion(), dapp, bridge, extensionDir, files, applyRpc, risk, panic, sub, watch, cross, pnl, duress, quick, people, nfts, chainHist, copyText: t => clipboard.writeText(t), relaunchInto: pw => { process.env.SLINT_PROFILE = 'duress'; process.env.SLINT_DURESS_PW = pw; app.relaunch(); setTimeout(() => app.exit(0), 30) }, showItem: p => shell.showItemInFolder(p), win: () => win, preview, openExternal: u => void shell.openExternal(u), openShop: u => openShopWindow(u, win) })
   for (const ch of CHANNELS) {
     ipcMain.handle(`slint:${ch}`, async (e, ...args: unknown[]) => {
       if (!trustedSender(e)) throw new Error('Untrusted sender')

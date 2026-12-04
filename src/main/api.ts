@@ -36,7 +36,7 @@ const Str = (max = 200) => z.string().max(max)
 
 export interface ApiDeps {
   svc: WalletService; portfolio: PortfolioService; activity: ActivityService; send: SendService; swap: SwapFacade; updater: UpdaterService; version: string; dapp: DappService; bridge: Bridge | null; extensionDir: string; showItem: (p: string) => void
-  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; cross: CrossChainService; pnl: PnlService; duress: DuressService; quick: QuickUnlock; people: PeopleService; nfts: NftService; chainHist: BalanceHistory; relaunchInto: (pw: string) => void; watch: WatchService
+  files: FilesPort; applyRpc: () => void; risk: RiskService; panic: PanicService; sub: SubWalletService; cross: CrossChainService; pnl: PnlService; duress: DuressService; quick: QuickUnlock; people: PeopleService; nfts: NftService; copyText: (t: string) => void; chainHist: BalanceHistory; relaunchInto: (pw: string) => void; watch: WatchService
   win: () => BrowserWindow | null; preview: 'off' | 'on' | 'clean'; openExternal: (u: string) => void; openShop: (u: string) => void
 }
 type Handler = (...a: unknown[]) => unknown | Promise<unknown>
@@ -121,6 +121,7 @@ function baseApi(d: ApiDeps): Partial<Record<Channel, Handler>> {
     subDelete: w(z.tuple([Str(64)]), ([id]) => svc.deleteSubPlan(id)),
     subView: w(z.tuple([Str(64)]), ([id]) => d.sub.view(id)),
     subRun: w(z.tuple([Str(64), z.enum(['topup', 'collect'])]), ([id, m]) => d.sub.run(id, m)),
+    copyText: w(z.tuple([Str(2000)]), ([t]) => { d.copyText(t); return true }),
     nftList: w(z.tuple([Env]), ([e]) => d.nfts.list(e)),
     nftImage: w(z.tuple([Str(2100)]), ([u]) => d.nfts.image(u)),
     nftPrepare: w(z.tuple([z.object({ accountId: Str(64), network: Str(40), standard: z.enum(['ERC-721', 'ERC-1155', 'TON']), contract: Str(100), tokenId: Str(80), to: Str(120), amount: Str(40).optional(), label: Str(100).optional() })]), ([p]) => d.send.prepareNft(p)),

@@ -1,16 +1,23 @@
 import dns from 'node:dns/promises'
 import { NET_BY_KEY } from '../core/networks'
-import { IMAGE_TYPES, MAX_IMAGE_BYTES, imageUrl, inlineImage, isPrivateIp, parseBlockscoutNfts, parseTonNfts, type NftItem } from '../core/nft'
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, imageUrl, inlineImage, isPrivateIp, parseBlockscoutNfts, parseTonNfts, parseToncenterNfts, type NftItem } from '../core/nft'
 import { getJson } from '../core/providers/pool'
 import type { WalletService } from './service'
 
 export interface NftList { items: NftItem[]; errors: string[]; sendable: Record<string, string> }  // sendable: item id -> account id that can send it
 type Json = (url: string, signal?: AbortSignal) => Promise<any>
 const TONAPI = (net: string) => (net === 'ton' ? 'https://tonapi.io/v2' : 'https://testnet.tonapi.io/v2')
+const TONCENTER = (net: string) => (net === 'ton' ? 'https://toncenter.com/api/v3' : 'https://testnet.toncenter.com/api/v3')
+/** A network failure says only "fetch failed"; the cause (DNS, reset, blocked) is what tells you why. */
+const why = (e: unknown) => { const m = (e as Error).message.split('\n')[0]; const c = (e as { cause?: { code?: string; message?: string } }).cause; return c?.code || c?.message ? `${m} (${c.code ?? c.message})` : m }
 
 /** The owner of a TON NFT according to the indexer. Used to double-check before a transfer is built. */
 export async function tonNftOwner(net: string, item: string, json: Json = getJson): Promise<string | null> {
-  const j = await json(`${TONAPI(net)}/nfts/${encodeURIComponent(item)}`, AbortSignal.timeout(12_000)); return typeof j?.owner?.address === 'string' ? j.owner.address : null
+  try { const j = await json(`${TONAPI(net)}/nfts/${encodeURIComponent(item)}`, AbortSignal.timeout(12_000)); return typeof j?.owner?.address === 'string' ? j.owner.address : null }
+  catch (first) {
+    try { const j = await json(`${TONCENTER(net)}/nft/items?${new URLSearchParams({ address: item, limit: '1' })}`, AbortSignal.timeout(12_000)); const o = j?.nft_items?.[0]?.owner_address; return typeof o === 'string' ? o : null }
+    catch { throw first }
+  }
 }
 
 export class NftService {
@@ -25,12 +32,18 @@ export class NftService {
       if (a.family === 'evm') {
         const key = a.address.toLowerCase(); if (seen.has(key)) continue; seen.add(key) // the same address is the same account on every EVM network
         for (const n of Object.values(NET_BY_KEY)) if (n.family === 'evm' && n.env === env && n.indexer) jobs.push({ acct: a, label: n.label, run: () => this.evm(n.key, n.indexer!.url, a.address) })
-      } else { const net = env === 'mainnet' ? 'ton' : 'ton-testnet'; if (NET_BY_KEY[net]) jobs.push({ acct: a, label: NET_BY_KEY[net].label, run: async () => parseTonNfts(await this.json(`${TONAPI(net)}/accounts/${encodeURIComponent(a.address)}/nfts?limit=100&indirect_ownership=false`, AbortSignal.timeout(15_000)), net, a.address, env === 'testnet') }) }
+      } else { const key = a.address; if (seen.has(key)) continue; seen.add(key); const net = env === 'mainnet' ? 'ton' : 'ton-testnet'; if (NET_BY_KEY[net]) jobs.push({ acct: a, label: NET_BY_KEY[net].label, run: async () => {
+          try { return parseTonNfts(await this.json(`${TONAPI(net)}/accounts/${encodeURIComponent(a.address)}/nfts?limit=100&indirect_ownership=false`, AbortSignal.timeout(15_000)), net, a.address, env === 'testnet') }
+          catch (first) { // tonapi unreachable from some networks: toncenter answers the same question
+            try { return parseToncenterNfts(await this.json(`${TONCENTER(net)}/nft/items?${new URLSearchParams({ owner_address: a.address, limit: '100' })}`, AbortSignal.timeout(15_000)), net, a.address, env === 'testnet') }
+            catch (second) { throw new Error(`${why(first)}; fallback: ${why(second)}`) }
+          }
+        } }) }
     }
     const res = await Promise.allSettled(jobs.map(j => j.run()))
     const items: NftItem[] = [], errors: string[] = [], sendable: Record<string, string> = {}
     res.forEach((r, i) => {
-      if (r.status === 'rejected') { errors.push(`${jobs[i].label}: ${(r.reason as Error).message.split('\n')[0]}`); return }
+      if (r.status === 'rejected') { const m = `${jobs[i].label}: ${why(r.reason)}`; if (!errors.includes(m)) errors.push(m); return }
       for (const it of r.value) { items.push(it); if (jobs[i].acct.kind !== 'watch') sendable[it.id] = jobs[i].acct.id }
     })
     return { items, errors, sendable }
