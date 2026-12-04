@@ -172,5 +172,8 @@
     }
   },
   "author": "Slint",
-  "homepage": "https://github.com/reputing/crypto"
+  "homepage": "https://github.com/reputing/crypto",
+  "overrides": {
+    "ws": "$ws"
+  }
 }
