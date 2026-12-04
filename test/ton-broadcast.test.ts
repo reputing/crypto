@@ -23,3 +23,11 @@ describe('TON broadcast', () => {
     expect(refusal(e)?.message ?? (e as Error).message).toMatch(/bad boc/)
   })
 })
+
+import { NET_BY_KEY, txUrl } from '../src/core/networks'
+describe('explorer links', () => {
+  it('TON uses tonviewer\'s /transaction/ page; other chains keep /tx/', () => {
+    expect(txUrl(NET_BY_KEY.ton, 'abc')).toBe('https://tonviewer.com/transaction/abc')
+    expect(txUrl(NET_BY_KEY.bitcoin, 'abc')).toMatch(/\/tx\/abc$/)
+  })
+})

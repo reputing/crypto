@@ -59,6 +59,8 @@ export const netByChainId = (id: number | bigint) => NETS.find(n => n.chainId !=
 
 export function txUrl(n: NetDef, hash: string): string {
   if (n.family === 'solana') return `${n.explorer}/tx/${hash}${n.env === 'testnet' ? '?cluster=devnet' : ''}`
+  // Tonviewer's page is /transaction/<hash> (it takes the message hash Slint holds); /tx/ is a 404 there, which is the "Internal server error" people saw.
+  if (n.family === 'ton') return `${n.explorer}/transaction/${hash}`
   return `${n.explorer}/tx/${hash}`
 }
 export const addressUrl = (n: NetDef, a: string) => (n.family === 'solana' ? `${n.explorer}/address/${a}${n.env === 'testnet' ? '?cluster=devnet' : ''}` : `${n.explorer}/address/${a}`)
