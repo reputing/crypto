@@ -107,5 +107,14 @@ export async function tonBalances(key: string, owner: string) {
     return { native: r.native, jettons: r.jettons }
   }
 }
-export const tonSendBoc = (key: string, boc: string) => pools.get(key).run((u, s) => postJson(`${u}/v2/sendBoc`, { boc }, s))
+/**
+ * Broadcast through toncenter, then tonapi.io. The second route matters: toncenter without a key is rate limited and has outages, and a single
+ * provider hiccup used to fail a send that tonapi would have accepted. If both refuse, the FIRST answer is reported, because the fallback's
+ * answer ("not found", "cannot apply...") is usually a consequence of it, and a dead fallback must never replace the real reason.
+ */
+export const tonSendBoc = async (key: string, boc: string) => {
+  try { return await pools.get(key).run((u, s) => postJson(`${u}/v2/sendBoc`, { boc }, s)) } catch (first) {
+    try { return await postJson(`${TONAPI(key)}/blockchain/message`, { boc }) } catch { throw first }
+  }
+}
 export { postText }

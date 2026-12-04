@@ -160,7 +160,7 @@ export class SendService {
       this.activity.addLocal({ ...signed.local, createdAt: this.now(), status: 'pending' })
       try { await signed.broadcast() }
       catch (e) {
-        if (e instanceof Rejected) { this.activity.removeLocal(signed.hash); throw new Error(`The network refused this transaction: ${e.message}`) } // definitely not sent
+        if (e instanceof Rejected) { this.activity.removeLocal(signed.hash); throw new Error(/^the network refused/i.test(e.message) ? e.message : `The network refused this transaction: ${e.message}`) } // definitely not sent
         let s: string = 'notfound'
         try { s = await signed.lookup() } catch { /* provider still down */ }
         if (s === 'notfound') {

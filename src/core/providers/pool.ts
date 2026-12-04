@@ -60,7 +60,8 @@ export async function getJson(url: string, signal?: AbortSignal, init?: RequestI
   await pace(url)
   let r = await fetch(url, { ...init, signal, headers: { accept: 'application/json', ...(init?.headers as object) } })
   if (r.status === 429) { await sleep(1500); await pace(url); r = await fetch(url, { ...init, signal, headers: { accept: 'application/json', ...(init?.headers as object) } }) }
-  if (!r.ok) throw new HttpError(r.status, `HTTP ${r.status} from ${new URL(url).host}`)
+  // Keep the start of the body: providers say WHY in it ("cannot apply external message to current state"), and without it every failure reads as a bare status.
+  if (!r.ok) { const body = (await r.text().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 160); throw new HttpError(r.status, `HTTP ${r.status} from ${new URL(url).host}${body ? `: ${body}` : ''}`) }
   return r.json()
 }
 export async function postJson(url: string, body: unknown, signal?: AbortSignal): Promise<any> {
