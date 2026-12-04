@@ -62,6 +62,9 @@
 .date-pop{display:grid;gap:8px;padding:10px;min-width:230px}.date-pop label{display:grid;gap:4px;font-size:12.5px;color:var(--ink2)}
 .date-pop input{background:rgba(255,255,255,.06);border:1px solid var(--card-edge);border-radius:10px;padding:7px 9px;color:var(--ink);color-scheme:inherit}
 .cc-plot{position:absolute;left:0;right:0;top:64px;bottom:0}
+.cc-plot.has-note{bottom:20px}
+/* One quiet line under the chart; the full text is in the tooltip. Absolute like the rest of the card so it can never sit on the header. */
+.cc-note{position:absolute;left:16px;right:10px;bottom:3px;font-size:calc(11px*var(--font-scale));line-height:14px;color:var(--ink2);opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chart-box{position:relative;width:100%;height:100%}
 .chart-box svg{display:block;overflow:visible;outline-offset:-4px}
 .chart-box .axis{stroke:var(--ink);stroke-opacity:.22;stroke-width:1}

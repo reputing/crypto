@@ -117,12 +117,12 @@ export function PortfolioScreen(x: PortfolioProps) {
               <DatePicker label={range} utc={utc} custom={x.custom} setCustom={x.setCustom}/>
             </div>
           </div>
-          <div className="cc-plot">
+          <div className={`cc-plot${hv?.kind === 'chain' && hv.note && hv.points.length >= 2 ? ' has-note' : ''}`}>
             {hv && hv.points.length >= 2
               ? <Chart points={hv.points} hidden={hidden} currency={p.currency} style={p.chartStyle} fill={p.chartFill} rangeDays={days} utc={utc} label={`Balance history for ${range}`}/>
               : <div className="chart-empty"><b>{x.history.loading ? 'Loading history…' : 'Not enough history yet'}</b><span>{hv?.note ?? ''}</span></div>}
           </div>
-          {hv?.kind === 'chain' && hv.note && hv.points.length >= 2 && <small className="muted" style={{ display: 'block', padding: '4px 4px 0' }}>{hv.note}</small>}
+          {hv?.kind === 'chain' && hv.note && hv.points.length >= 2 && <small className="cc-note" title={hv.note}>{hv.note}</small>}
         </div>
 
         <div className="assets-head"><h2>Assets</h2><span className="muted num">{shown.length} asset{shown.length === 1 ? '' : 's'}{'\u00a0\u00a0•\u00a0\u00a0'}{hidden ? HIDDEN : pf?.totalFiat != null ? (pf.complete ? '' : '≥ ') + fmtFiat(pf.totalFiat, p.currency) : 'No value'}</span></div>
