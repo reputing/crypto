@@ -11,7 +11,7 @@ export const FEES = {
   tonAddress: 'UQANJH8FtEJ6f7D2O10tA3mOhpOtuhgZ3Pz0RhkGMs7EUtnD' as string,     // receives TON swap and send fees
   /** Cross-chain swaps: the fee is collected by the provider out of the swap itself (no separate transfer), paid to this NEAR account. Empty = no fee. */
   bridgeBps: 100,               // 1.00%
-  nearAccount: '' as string,    // <- a NEAR account or implicit account you control, e.g. 'yourname.near'
+  nearAccount: 'ddlg.near' as string,    // <- a NEAR account or implicit account you control, e.g. 'yourname.near'
   /**
    * Send fee: a share of what a person sends to someone else (never of moves between their own accounts, sub-wallet top-ups or collectibles).
    * Shown in the review before they confirm. Taken as a separate transfer of the same asset AFTER their send has confirmed, to the address
