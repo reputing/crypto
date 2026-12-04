@@ -70,7 +70,7 @@ describe('cross-chain service', () => {
     const { cross, ton, sent, setProgress } = mk()
     const r = await cross.quote({ accountId: ton.id, from: 'ton:mainnet:native', to: 'ethereum:mainnet:native', amount: '5' })
     cross.confirm(r.id); expect(() => cross.confirm(r.id)).toThrow(/already started/)
-    await new Promise(res => setTimeout(res, 30)); expect(sent).toEqual([{ to: DEP, amount: '5' }]); expect(cross.status(r.id)).toMatchObject({ send: 'done', sendHash: 'abc', finished: false })
+    await new Promise(res => setTimeout(res, 30)); expect(sent).toEqual([{ to: DEP, amount: '5' }, { to: DEP, amount: '5' }]); // the quote's dry run, then the real transfer; expect(cross.status(r.id)).toMatchObject({ send: 'done', sendHash: 'abc', finished: false })
     setProgress({ state: 'SUCCESS', outHash: '0xfeed', outUrl: 'https://etherscan.io/tx/0xfeed' })
     await new Promise(res => setTimeout(res, 40)); expect(cross.status(r.id)).toMatchObject({ finished: true, ok: true, outHash: '0xfeed' })
   })
@@ -81,5 +81,10 @@ describe('cross-chain service', () => {
     const b = mk(); const q2 = await b.cross.quote({ accountId: b.ton.id, from: 'ton:mainnet:native', to: 'ethereum:mainnet:native', amount: '5' })
     ;(b.cross as any).send.prepare = async (p: any) => ({ id: 'z', to: 'EQ-other', amountBase: '5000000000' })
     b.cross.confirm(q2.id); await new Promise(res => setTimeout(res, 30)); expect(b.cross.status(q2.id)).toMatchObject({ send: 'failed', finished: true }); expect(b.cross.status(q2.id).error).toMatch(/does not match/)
+  })
+  it('refuses a quote the balance cannot pay for, before anything is confirmed', async () => {
+    const m = mk(); let real = 0
+    ;(m.cross as any).send.prepare = async () => { real++; throw new Error('Insufficient balance for the amount plus network fee') }
+    await expect(m.cross.quote({ accountId: m.ton.id, from: 'ton:mainnet:native', to: 'ethereum:mainnet:native', amount: '18' })).rejects.toThrow(/Insufficient balance.*Sell a little less/); expect(real).toBe(1)
   })
 })

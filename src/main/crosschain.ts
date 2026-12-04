@@ -63,6 +63,13 @@ export class CrossChainService {
 
     const fee = this.fee()
     const q = await this.ports.quote({ origin, dest, amount, refundTo: acct.address, recipient, slippageBps: slip, deadlineMs: this.now() + 30 * 60_000, feeBps: fee?.bps, feeRecipient: fee?.recipient })
+    // Dry-run the deposit transfer NOW, so a balance that cannot cover the amount plus its network fee is reported before anyone confirms
+    // (the provider's quote does not know about the fee, and the failure used to appear only after pressing confirm). Nothing is signed or held.
+    try { const pre = await this.send.prepare({ accountId: acct.id, assetId: origin.id, to: q.depositAddress, amount: formatPlain(amount, origin.decimals) }, { internal: true }); this.send.cancel(pre.id) }
+    catch (e) {
+      const m = (e as Error).message.split('\n')[0]
+      throw new Error(/insufficient|not enough|does not cover|balance/i.test(m) ? `${m}. Sell a little less so the network fee fits (for example leave about 0.1 ${origin.symbol} on a native coin).` : m)
+    }
     const warnings: string[] = []
     if (!own) warnings.push('You are sending to an address that is not one of your accounts. Check every character: a cross-chain swap cannot be undone.')
     if (slip > 300) warnings.push('High slippage: you could receive noticeably less than quoted.')
