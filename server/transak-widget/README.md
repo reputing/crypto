@@ -10,7 +10,7 @@ Transak requires a one-time widget link made by a partner server with the partne
    * `TRANSAK_API_SECRET` (**Secret**; copy it from the Transak dashboard > Developers > API Secret > Generate. Only ever type it here.)
    * `TRANSAK_ENV` = `staging` to test, `production` for real money
    * `REFERRER_DOMAIN` = the website/app name your Transak partner account lists
-4. The Worker is deployed at `https://slint-card.example.workers.dev` and already set in `ONRAMP.endpoint` in `src/core/onramp.ts`. Only `TRANSAK_API_SECRET` is missing (step 3).
+4. Give the Worker an address that does not contain your Cloudflare account name (use a custom domain, not the default workers.dev address, which includes it), then put that address in `ONRAMP.endpoint` in `src/core/onramp.ts` and rebuild.
 
 Test with `TRANSAK_ENV=staging` first (Transak's test cards move no money), then switch to `production`.
 
